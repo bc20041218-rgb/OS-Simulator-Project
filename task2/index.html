@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Operating System Lab | 程序同步模擬器</title>
+  <style>
+    /* =========================================
+       全域設計變數與基礎設定 (無外部依賴)
+       ========================================= */
+    :root {
+      --bg-page: #FFFFFF;
+      --text-main: #111111;
+      --text-muted: #555555;
+      --border-light: #E5E7EB;
+      --border-strong: #CBD5E1;
+
+      /* Task 1: 天藍色 (Sky Blue) */
+      --t1-main: #0284c7;
+      --t1-dark: #0369a1;
+      --t1-soft: #e0f2fe;
+      --t1-border: #38bdf8;
+
+      /* Task 2: 薄荷翡翠綠 (#17e8b7) */
+      --t2-main: #17e8b7;
+      --t2-dark: #0b7a5e;
+      --t2-ink: #052e23;
+      --t2-soft: #e8fdf8;
+      --t2-border: #17e8b7;
+
+      /* Task 3: 墨綠色 (Forest Green) */
+      --t3-main: #1b4332;
+      --t3-dark: #122d21;
+      --t3-soft: #e6f2ec;
+      --t3-border: #2d6a4f;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.08);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    button, input, select {
+      font-family: inherit;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    /* =========================================
+       單頁多視圖滑動容器 (Slide Navigation)
+       ========================================= */
+    .app-viewport {
+      position: relative;
+      width: 100%;
+      min-height: 100vh;
+      overflow-x: hidden;
+      background: #FFFFFF;
+    }
+
+    .view {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      min-height: 100vh;
+      padding: 28px 20px 64px;
+      background: #FFFFFF;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(48px);
+      transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+    }
+
+    .view.active {
+      position: relative;
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0);
+    }
+
+    .view.exit-left {
+      transform: translateX(-48px);
+      opacity: 0;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    /* =========================================
+       模擬器共用頂部導覽與元件
+       ========================================= */
+    .sim-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+      border-bottom: 1.5px solid var(--border-light);
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border-strong);
+      background: #FFFFFF;
+      color: #111111;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .back-btn:hover {
+      background: #F8FAFC;
+      border-color: #111111;
+      transform: translateX(-3px);
+    }
+
+    .sim-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .sim-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      color: #FFFFFF;
+    }
+
+    .sim-title {
+      font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .panel {
+      background: #FFFFFF;
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 800;
+      margin: 0 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-strong);
+      background: #FFFFFF;
+      color: #111111;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #F3F4F6;
+      border-color: #94A3B8;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 12px;
+    }
+
+    .btn-t1 { background: var(--t1-main); color: #FFFFFF; border-color: var(--t1-main); }
+    .btn-t1:hover:not(:disabled) { background: var(--t1-dark); border-color: var(--t1-dark); }
+
+    .btn-t2 { background: var(--t2-main); color: var(--t2-ink); border-color: var(--t2-main); font-weight: 700; }
+    .btn-t2:hover:not(:disabled) { background: #12d4a7; border-color: #12d4a7; }
+
+    .btn-t3 { background: var(--t3-main); color: #FFFFFF; border-color: var(--t3-main); }
+    .btn-t3:hover:not(:disabled) { background: var(--t3-dark); border-color: var(--t3-dark); }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* 滑動展開區塊動畫 */
+    .slide-reveal {
+      animation: slideRevealIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes slideRevealIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    input[type="text"], input[type="number"] {
+      border: 1.5px solid var(--border-strong);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 13px;
+      font-family: var(--font-mono);
+      color: #111111;
+      background: #FFFFFF;
+    }
+
+    input[type="text"]:focus, input[type="number"]:focus {
+      outline: none;
+      border-color: #111111;
+    }
+
+    .toast-box {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #111111;
+      color: #FFFFFF;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+      transform: translateY(80px);
+      opacity: 0;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+      z-index: 100;
+      max-width: 340px;
+    }
+
+    .toast-box.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* =========================================
+       Task 2: 程序同步專屬樣式 (#17e8b7)
+       ========================================= */
+    .mode-switch {
+      display: inline-flex;
+      position: relative;
+      background: var(--t2-soft);
+      border: 1.5px solid var(--t2-main);
+      border-radius: 999px;
+      padding: 4px;
+      cursor: pointer;
+    }
+
+    .mode-switch-btn {
+      position: relative;
+      z-index: 2;
+      padding: 7px 16px;
+      border: none;
+      background: transparent;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--t2-dark);
+      cursor: pointer;
+      border-radius: 999px;
+      transition: color 0.25s ease;
+    }
+
+    .mode-switch-btn.active {
+      color: var(--t2-ink);
+    }
+
+    .mode-slider {
+      position: absolute;
+      z-index: 1;
+      top: 4px;
+      left: 4px;
+      height: calc(100% - 8px);
+      width: calc(50% - 4px);
+      border-radius: 999px;
+      background: var(--t2-main);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sync-stage {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 0.95fr 1fr;
+      gap: 18px;
+      align-items: stretch;
+      padding: 20px;
+      background: var(--t2-soft);
+      border: 1.5px solid var(--t2-main);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 820px) {
+      .sync-stage {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .thread-box, .shared-box {
+      background: #FFFFFF;
+      border: 1.5px solid var(--t2-border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      z-index: 2;
+    }
+
+    .shared-box {
+      border-color: var(--t2-main);
+      border-width: 2px;
+      text-align: center;
+      background: #FFFFFF;
+    }
+
+    .counter-display {
+      font-family: var(--font-mono);
+      font-size: 46px;
+      font-weight: 800;
+      color: var(--t2-dark);
+      margin: 8px 0;
+      transition: transform 0.25s ease, color 0.25s ease;
+    }
+
+    .counter-display.pulse {
+      transform: scale(1.18);
+      color: var(--t2-dark);
+      text-shadow: 0 0 12px rgba(23, 232, 183, 0.65);
+    }
+
+    .reg-box {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 800;
+      padding: 10px 12px;
+      background: var(--t2-soft);
+      border: 1.5px solid var(--t2-main);
+      border-radius: 10px;
+      text-align: center;
+      margin: 10px 0;
+      color: var(--t2-ink);
+      transition: transform 0.25s ease, background 0.25s ease;
+    }
+
+    .reg-box.pulse {
+      transform: scale(1.08);
+      background: var(--t2-main);
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 10px 0 14px;
+    }
+
+    .step-item {
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-light);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      color: #64748B;
+      background: #F8FAFC;
+      transition: all 0.22s ease;
+    }
+
+    .step-item.current {
+      border-color: var(--t2-main);
+      background: var(--t2-soft);
+      color: var(--t2-ink);
+      font-weight: 700;
+      transform: translateX(4px);
+    }
+
+    .step-item.done {
+      background: #ECFDF5;
+      border-color: #A7F3D0;
+      color: #065F46;
+    }
+
+    .lock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: #F8FAFC;
+      color: #475569;
+    }
+
+    .lock-badge.holding {
+      background: var(--t2-main);
+      border-color: var(--t2-dark);
+      color: var(--t2-ink);
+      box-shadow: 0 0 10px rgba(23, 232, 183, 0.45);
+    }
+
+    .lock-badge.waiting {
+      background: #FEF3C7;
+      border-color: #F59E0B;
+      color: #92400E;
+    }
+
+    .waiting-queue-bar {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: var(--t2-soft);
+      border: 1.5px dashed var(--t2-dark);
+      border-radius: 10px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--t2-ink);
+      font-weight: 700;
+    }
+
+    /* 滑動 Value Token (#17e8b7) */
+    .value-token {
+      position: fixed;
+      z-index: 90;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--t2-main);
+      color: var(--t2-ink);
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 13px;
+      box-shadow: 0 8px 20px rgba(23, 232, 183, 0.45);
+      border: 1.5px solid var(--t2-dark);
+      pointer-events: none;
+      transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+
+    .lost-update-banner {
+      display: none;
+      background: #FEF2F2;
+      border: 1.5px solid #EF4444;
+      border-left: 6px solid #EF4444;
+      color: #7F1D1D;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      font-weight: 600;
+      animation: slideRevealIn 0.35s ease;
+    }
+
+    .lost-update-banner.show {
+      display: block;
+    }
+
+    .trace-list {
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .trace-item {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #FAFAFA;
+      border: 1px solid var(--border-light);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      animation: slideInRow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes slideInRow {
+      from { opacity: 0; transform: translateX(-14px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-viewport">
+    <!-- =========================================================
+         Task 2: 程序同步模擬器 (#17e8b7)
+         ========================================================= -->
+    <section id="view-task2" class="view active" aria-label="程序同步模擬器">
+      <div class="container">
+        <div class="sim-topbar">
+          <a href="../index.html" class="back-btn" style="text-decoration: none;">← 返回首頁</a>
+          <div class="sim-title-group">
+            <span class="sim-pill" style="background: var(--t2-main); color: var(--t2-ink);">TASK 02</span>
+            <h1 class="sim-title">程序同步模擬器</h1>
+          </div>
+          <div class="controls-row">
+            <button type="button" class="btn btn-sm" onclick="t2RunDemo('race')">⚡ 自動重現 Lost Update (0 → 1)</button>
+            <button type="button" class="btn btn-sm btn-t2" onclick="t2RunDemo('mutex')">🔒 自動驗證 Mutex (0 → 2)</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="controls-row" style="justify-content: space-between;">
+            <div class="controls-row">
+              <span style="font-size: 13px; font-weight: 700;">同步模式：</span>
+              <div class="mode-switch" role="group" aria-label="同步模式切換">
+                <div class="mode-slider" id="t2-mode-slider"></div>
+                <button type="button" class="mode-switch-btn active" id="t2-btn-nolock" onclick="t2SetMode('nolock')">無鎖模式 (No Lock)</button>
+                <button type="button" class="mode-switch-btn" id="t2-btn-mutex" onclick="t2SetMode('mutex')">Mutex 鎖模式</button>
+              </div>
+            </div>
+            <div class="controls-row">
+              <label style="font-size: 13px; font-weight: 700;">
+                counter 初值：
+                <input type="number" id="t2-init-val" value="0" style="width: 68px;" onchange="t2Reset()" />
+              </label>
+              <button type="button" class="btn" onclick="t2Reset()">↺ 重設狀態</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lost-update-banner" id="t2-lost-banner">
+          ⚠ 偵測到 <strong>Lost Update（遺失更新）</strong>！兩個執行緒都已執行完成，預期結果應為 <span id="t2-expected-val" class="mono">2</span>，但實際共享變數 <span class="mono">counter</span> 為 <span id="t2-actual-val" class="mono">1</span>。原因：兩者在無鎖狀態下交錯讀取舊值並各自寫回，後者覆蓋了前者的累加結果。
+        </div>
+
+        <!-- 視覺化滑動動畫舞台 -->
+        <div class="sync-stage">
+          <!-- Thread 1 -->
+          <div class="thread-box" id="t2-box-t1">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong style="font-size: 16px;">Thread 1 (T1)</strong>
+                <span class="lock-badge" id="t2-lock-t1">無鎖</span>
+              </div>
+              <div class="reg-box" id="t2-reg-t1">reg = -</div>
+              <div class="step-list" id="t2-steps-t1"></div>
+            </div>
+            <button type="button" class="btn btn-t2" id="t2-step-btn-t1" onclick="t2Step('T1')">執行 T1 下一步</button>
+          </div>
+
+          <!-- Shared Memory -->
+          <div class="shared-box" id="t2-box-shared">
+            <div>
+              <div style="font-family:var(--font-mono); font-size:12px; font-weight:700; color:var(--t2-dark);">SHARED MEMORY</div>
+              <div style="font-size:14px; font-weight:700; margin-top:4px;">共享變數 counter</div>
+              <div class="counter-display" id="t2-counter-val">0</div>
+              <div style="margin-top:8px;">
+                <span class="lock-badge" id="t2-mutex-owner">Mutex: 未啟用</span>
+              </div>
+            </div>
+            <div class="waiting-queue-bar" id="t2-waiting-queue">
+              Waiting Queue（等待佇列）：空
+            </div>
+          </div>
+
+          <!-- Thread 2 -->
+          <div class="thread-box" id="t2-box-t2">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong style="font-size: 16px;">Thread 2 (T2)</strong>
+                <span class="lock-badge" id="t2-lock-t2">無鎖</span>
+              </div>
+              <div class="reg-box" id="t2-reg-t2">reg = -</div>
+              <div class="step-list" id="t2-steps-t2"></div>
+            </div>
+            <button type="button" class="btn btn-t2" id="t2-step-btn-t2" onclick="t2Step('T2')">執行 T2 下一步</button>
+          </div>
+        </div>
+
+        <!-- 執行歷史追蹤 -->
+        <div class="panel">
+          <div class="panel-title">
+            <span>執行歷史追蹤紀錄 (Execution Trace)</span>
+            <span class="mono" style="font-size:12px; color:#64748B;" id="t2-trace-count">0 步</span>
+          </div>
+          <div class="trace-list" id="t2-trace-list">
+            <div style="font-size:13px; color:#94A3B8;">點擊上方「執行 T1 / T2 下一步」或自動展示按鈕開始觀察。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast-box" id="toast-box"></div>
+
+  <script>
+    /* =========================================================
+       共用訊息提示
+       ========================================================= */
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.classList.add('show');
+      clearTimeout(box._timer);
+      box._timer = setTimeout(() => box.classList.remove('show'), 2800);
+    }
+
+    /* =========================================================
+       TASK 2: 程序同步模擬器 (#17e8b7)
+       ========================================================= */
+    const T2_INSTRUCTIONS = ['LOAD', 'ADD (+1)', 'STORE', 'DONE'];
+    let t2Mode = 'nolock'; // 'nolock' | 'mutex'
+    let t2InitVal = 0;
+    let t2Counter = 0;
+    let t2MutexOwner = null;
+    let t2WaitingQueue = [];
+    let t2Trace = [];
+    let t2DemoTimer = null;
+
+    let t2Threads = {
+      T1: { stage: 0, reg: null },
+      T2: { stage: 0, reg: null }
+    };
+
+    function t2SetMode(mode) {
+      t2Mode = mode;
+      const slider = document.getElementById('t2-mode-slider');
+      document.getElementById('t2-btn-nolock').classList.toggle('active', mode === 'nolock');
+      document.getElementById('t2-btn-mutex').classList.toggle('active', mode === 'mutex');
+      slider.style.transform = mode === 'mutex' ? 'translateX(100%)' : 'translateX(0)';
+      t2Reset();
+    }
+
+    function t2Reset() {
+      if (t2DemoTimer) { clearInterval(t2DemoTimer); t2DemoTimer = null; }
+      t2InitVal = parseInt(document.getElementById('t2-init-val').value, 10) || 0;
+      t2Counter = t2InitVal;
+      t2MutexOwner = null;
+      t2WaitingQueue = [];
+      t2Trace = [];
+      t2Threads = {
+        T1: { stage: 0, reg: null },
+        T2: { stage: 0, reg: null }
+      };
+      document.getElementById('t2-lost-banner').classList.remove('show');
+      t2Render();
+    }
+
+    function t2AnimateToken(fromId, toId, text) {
+      const fromEl = document.getElementById(fromId);
+      const toEl = document.getElementById(toId);
+      if (!fromEl || !toEl) return;
+      const r1 = fromEl.getBoundingClientRect();
+      const r2 = toEl.getBoundingClientRect();
+      const tok = document.createElement('div');
+      tok.className = 'value-token';
+      tok.textContent = text;
+      const x1 = r1.left + r1.width / 2 - 22;
+      const y1 = r1.top + r1.height / 2 - 14;
+      const dx = (r2.left + r2.width / 2 - 22) - x1;
+      const dy = (r2.top + r2.height / 2 - 14) - y1;
+      tok.style.left = x1 + 'px';
+      tok.style.top = y1 + 'px';
+      document.body.appendChild(tok);
+      requestAnimationFrame(() => {
+        tok.style.transform = `translate(${dx}px, ${dy}px)`;
+      });
+      setTimeout(() => {
+        tok.style.opacity = '0';
+        setTimeout(() => tok.remove(), 220);
+      }, 480);
+    }
+
+    function t2AddTrace(text) {
+      t2Trace.unshift(`[步驟 ${t2Trace.length + 1}] ${text}`);
+      const list = document.getElementById('t2-trace-list');
+      list.innerHTML = '';
+      t2Trace.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'trace-item';
+        div.textContent = item;
+        list.appendChild(div);
+      });
+      document.getElementById('t2-trace-count').textContent = `${t2Trace.length} 步`;
+    }
+
+    function t2Step(tid) {
+      const th = t2Threads[tid];
+      if (th.stage >= 3) return;
+
+      // Mutex 模式下進入 Critical Section 檢查鎖
+      if (t2Mode === 'mutex' && th.stage === 0) {
+        if (t2MutexOwner && t2MutexOwner !== tid) {
+          if (!t2WaitingQueue.includes(tid)) t2WaitingQueue.push(tid);
+          t2AddTrace(`${tid} 嘗試取得 Mutex 失敗（由 ${t2MutexOwner} 持有）→ 放入 Waiting Queue 阻塞等待`);
+          showToast(`${tid} 已被阻塞，等待 ${t2MutexOwner} 釋放 Mutex。`);
+          t2Render();
+          return;
+        }
+        t2MutexOwner = tid;
+        t2WaitingQueue = t2WaitingQueue.filter(x => x !== tid);
+        t2AddTrace(`${tid} 取得 Mutex 鎖`);
+      }
+
+      if (th.stage === 0) {
+        // LOAD
+        th.reg = t2Counter;
+        th.stage = 1;
+        t2AnimateToken('t2-counter-val', tid === 'T1' ? 't2-reg-t1' : 't2-reg-t2', th.reg);
+        t2AddTrace(`${tid} LOAD | 從 counter 讀取 ${t2Counter} 到 ${tid}.reg`);
+      } else if (th.stage === 1) {
+        // ADD
+        th.reg = th.reg + 1;
+        th.stage = 2;
+        const regEl = document.getElementById(tid === 'T1' ? 't2-reg-t1' : 't2-reg-t2');
+        regEl.classList.add('pulse');
+        setTimeout(() => regEl.classList.remove('pulse'), 320);
+        t2AddTrace(`${tid} ADD (+1) | ${tid}.reg 更新為 ${th.reg}`);
+      } else if (th.stage === 2) {
+        // STORE
+        t2AnimateToken(tid === 'T1' ? 't2-reg-t1' : 't2-reg-t2', 't2-counter-val', th.reg);
+        const prev = t2Counter;
+        t2Counter = th.reg;
+        th.stage = 3;
+        const cEl = document.getElementById('t2-counter-val');
+        cEl.classList.add('pulse');
+        setTimeout(() => cEl.classList.remove('pulse'), 320);
+        t2AddTrace(`${tid} STORE | 將 ${th.reg} 寫回 counter（${prev} → ${t2Counter}）`);
+
+        if (t2Mode === 'mutex' && t2MutexOwner === tid) {
+          t2MutexOwner = null;
+          t2AddTrace(`${tid} 釋放 Mutex 鎖`);
+          if (t2WaitingQueue.length > 0) {
+            const wake = t2WaitingQueue[0];
+            t2AddTrace(`喚醒等待中的 ${wake}，現在可取得鎖繼續執行`);
+          }
+        }
+      }
+
+      // 偵測 Lost Update
+      if (t2Threads.T1.stage === 3 && t2Threads.T2.stage === 3) {
+        const expected = t2InitVal + 2;
+        if (t2Counter < expected) {
+          document.getElementById('t2-expected-val').textContent = expected;
+          document.getElementById('t2-actual-val').textContent = t2Counter;
+          document.getElementById('t2-lost-banner').classList.add('show');
+        }
+      }
+
+      t2Render();
+    }
+
+    function t2Render() {
+      document.getElementById('t2-counter-val').textContent = t2Counter;
+      const mOwner = document.getElementById('t2-mutex-owner');
+      if (t2Mode === 'nolock') {
+        mOwner.textContent = 'Mutex: 未啟用';
+        mOwner.className = 'lock-badge';
+      } else {
+        mOwner.textContent = t2MutexOwner ? `Mutex 持有者: ${t2MutexOwner}` : 'Mutex: 空閒可取得';
+        mOwner.className = 'lock-badge' + (t2MutexOwner ? ' holding' : '');
+      }
+
+      document.getElementById('t2-waiting-queue').textContent =
+        'Waiting Queue（等待佇列）：' + (t2WaitingQueue.length ? t2WaitingQueue.join(' → ') : '空');
+
+      ['T1', 'T2'].forEach(tid => {
+        const th = t2Threads[tid];
+        document.getElementById('t2-reg-' + tid.toLowerCase()).textContent =
+          th.reg === null ? 'reg = -' : `reg = ${th.reg}`;
+        const list = document.getElementById('t2-steps-' + tid.toLowerCase());
+        list.innerHTML = '';
+        T2_INSTRUCTIONS.forEach((ins, idx) => {
+          const item = document.createElement('div');
+          item.className = 'step-item' + (th.stage === idx ? ' current' : th.stage > idx ? ' done' : '');
+          item.innerHTML = `<span>${idx + 1}. ${ins}</span><span>${th.stage > idx ? '✓' : th.stage === idx ? '←' : ''}</span>`;
+          list.appendChild(item);
+        });
+
+        const lb = document.getElementById('t2-lock-' + tid.toLowerCase());
+        if (t2Mode === 'nolock') {
+          lb.textContent = '無鎖';
+          lb.className = 'lock-badge';
+        } else if (t2MutexOwner === tid) {
+          lb.textContent = '🔒 持有 Mutex';
+          lb.className = 'lock-badge holding';
+        } else if (t2WaitingQueue.includes(tid)) {
+          lb.textContent = '⏳ 等待 Mutex';
+          lb.className = 'lock-badge waiting';
+        } else {
+          lb.textContent = '未持有鎖';
+          lb.className = 'lock-badge';
+        }
+
+        document.getElementById('t2-step-btn-' + tid.toLowerCase()).disabled = th.stage >= 3;
+      });
+    }
+
+    function t2RunDemo(type) {
+      if (t2DemoTimer) clearInterval(t2DemoTimer);
+      document.getElementById('t2-init-val').value = 0;
+      if (type === 'race') {
+        t2SetMode('nolock');
+        const seq = ['T1', 'T2', 'T1', 'T2', 'T1', 'T2'];
+        let i = 0;
+        t2DemoTimer = setInterval(() => {
+          if (i < seq.length) { t2Step(seq[i++]); }
+          else { clearInterval(t2DemoTimer); t2DemoTimer = null; }
+        }, 680);
+      } else {
+        t2SetMode('mutex');
+        const seq = ['T1', 'T2', 'T1', 'T1', 'T2', 'T2', 'T2'];
+        let i = 0;
+        t2DemoTimer = setInterval(() => {
+          if (i < seq.length) { t2Step(seq[i++]); }
+          else { clearInterval(t2DemoTimer); t2DemoTimer = null; }
+        }, 720);
+      }
+    }
+
+    /* =========================================================
+       初始化
+       ========================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      t2Reset();
+    });
+  </script>
+</body>
+</html>

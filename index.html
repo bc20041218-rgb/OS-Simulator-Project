@@ -1282,7 +1282,7 @@
 
         <main class="home-grid">
           <!-- 左：CPU 排程 (天藍色) -->
-          <article class="entry-card t1" onclick="navigateTo('task1')">
+          <article class="entry-card t1" onclick="location.href='task1/index.html'">
             <div class="card-top">
               <span class="card-num">TASK 01</span>
               <div class="card-icon" aria-hidden="true">
@@ -1303,11 +1303,11 @@
             <p class="card-desc">
               自訂到達與執行時間，觀察專屬 Ready Queue 入隊/出隊動畫、滑動式 Gantt Chart，並比較各演算法平均等待時間。
             </p>
-            <button type="button" class="card-btn">進入模擬器 →</button>
+            <a href="task1/index.html" class="card-btn" style="text-decoration: none;" onclick="event.stopPropagation()">進入模擬器 →</a>
           </article>
 
           <!-- 中：程序同步 (青銅色) -->
-          <article class="entry-card t2" onclick="navigateTo('task2')">
+          <article class="entry-card t2" onclick="location.href='task2/index.html'">
             <div class="card-top">
               <span class="card-num">TASK 02</span>
               <div class="card-icon" aria-hidden="true">
@@ -1326,11 +1326,11 @@
             <p class="card-desc">
               逐步控制雙執行緒交錯執行 LOAD / ADD / STORE，透過數值滑動動畫重現競爭條件，並驗證 Mutex 鎖與等待佇列效果。
             </p>
-            <button type="button" class="card-btn">進入模擬器 →</button>
+            <a href="task2/index.html" class="card-btn" style="text-decoration: none;" onclick="event.stopPropagation()">進入模擬器 →</a>
           </article>
 
           <!-- 右：頁面置換 (墨綠色) -->
-          <article class="entry-card t3" onclick="navigateTo('task3')">
+          <article class="entry-card t3" onclick="location.href='task3/index.html'">
             <div class="card-top">
               <span class="card-num">TASK 03</span>
               <div class="card-icon" aria-hidden="true">
@@ -1351,7 +1351,7 @@
             <p class="card-desc">
               自訂 Reference String 與 Frame 數量，以滑動游標與插槽動畫比較 Page Hit / Fault 差異與 Belady's Anomaly。
             </p>
-            <button type="button" class="card-btn">進入模擬器 →</button>
+            <a href="task3/index.html" class="card-btn" style="text-decoration: none;" onclick="event.stopPropagation()">進入模擬器 →</a>
           </article>
         </main>
 

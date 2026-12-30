@@ -1,7 +1,6 @@
 # Operating System Lab｜創意作業系統互動模擬器
 
 > **GitHub Pages 線上展示網址**：(https://bc20041218-rgb.github.io/OS-Simulator-Project/)
-> *(請在發布後將上方網址替換為你的實際 GitHub Pages 網址，並確認所有連結可正常存取)*
 
 ## 1. 專題介紹
 

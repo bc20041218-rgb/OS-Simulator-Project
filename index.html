@@ -1,0 +1,2759 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Operating System Lab | 創意作業系統互動模擬器</title>
+  <style>
+    /* =========================================
+       全域設計變數與基礎設定 (無外部依賴)
+       ========================================= */
+    :root {
+      --bg-page: #FFFFFF;
+      --text-main: #111111;
+      --text-muted: #555555;
+      --border-light: #E5E7EB;
+      --border-strong: #CBD5E1;
+
+      /* Task 1: 天藍色 (Sky Blue) */
+      --t1-main: #0284c7;
+      --t1-dark: #0369a1;
+      --t1-soft: #e0f2fe;
+      --t1-border: #38bdf8;
+
+      /* Task 2: 薄荷翡翠綠 (#17e8b7) */
+      --t2-main: #17e8b7;
+      --t2-dark: #0b7a5e;
+      --t2-ink: #052e23;
+      --t2-soft: #e8fdf8;
+      --t2-border: #17e8b7;
+
+      /* Task 3: 墨綠色 (Forest Green) */
+      --t3-main: #1b4332;
+      --t3-dark: #122d21;
+      --t3-soft: #e6f2ec;
+      --t3-border: #2d6a4f;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.08);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    button, input, select {
+      font-family: inherit;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    /* =========================================
+       單頁多視圖滑動容器 (Slide Navigation)
+       ========================================= */
+    .app-viewport {
+      position: relative;
+      width: 100%;
+      min-height: 100vh;
+      overflow-x: hidden;
+      background: #FFFFFF;
+    }
+
+    .view {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      min-height: 100vh;
+      padding: 28px 20px 64px;
+      background: #FFFFFF;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(48px);
+      transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+    }
+
+    .view.active {
+      position: relative;
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0);
+    }
+
+    .view.exit-left {
+      transform: translateX(-48px);
+      opacity: 0;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    /* =========================================
+       首頁 (純白底 #FFFFFF / 黑色主字 #111111)
+       ========================================= */
+    .home-header {
+      text-align: center;
+      padding: 44px 16px 38px;
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .home-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #333333;
+      border: 1px solid #D4D4D8;
+      border-radius: 999px;
+      padding: 5px 14px;
+      margin-bottom: 18px;
+      background: #FAFAFA;
+    }
+
+    .home-title {
+      font-size: clamp(2rem, 4.5vw, 3.25rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 0 0 10px;
+      color: #111111;
+    }
+
+    .home-subtitle {
+      font-size: clamp(1.05rem, 2vw, 1.35rem);
+      font-weight: 600;
+      color: #222222;
+      margin: 0 0 14px;
+    }
+
+    .home-desc {
+      font-size: 15px;
+      color: #555555;
+      margin: 0 auto;
+      max-width: 620px;
+    }
+
+    .home-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      margin-top: 24px;
+    }
+
+    @media (max-width: 920px) {
+      .home-grid {
+        grid-template-columns: 1fr;
+        max-width: 560px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+    }
+
+    .entry-card {
+      display: flex;
+      flex-direction: column;
+      background: #FFFFFF;
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 28px 24px;
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.28s ease,
+                  box-shadow 0.28s ease;
+    }
+
+    .entry-card:hover {
+      transform: translateY(-6px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .entry-card.t1:hover { border-color: var(--t1-main); }
+    .entry-card.t2:hover { border-color: var(--t2-main); }
+    .entry-card.t3:hover { border-color: var(--t3-main); }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .card-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .t1 .card-num { background: var(--t1-soft); color: var(--t1-dark); }
+    .t2 .card-num { background: var(--t2-soft); color: var(--t2-dark); border: 1px solid var(--t2-main); }
+    .t3 .card-num { background: var(--t3-soft); color: var(--t3-dark); }
+
+    .card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+    }
+
+    .t1 .card-icon { background: var(--t1-soft); color: var(--t1-dark); }
+    .t2 .card-icon { background: var(--t2-main); color: var(--t2-ink); }
+    .t3 .card-icon { background: var(--t3-soft); color: var(--t3-dark); }
+
+    .card-title-en {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #666666;
+      margin-bottom: 4px;
+      letter-spacing: 0.03em;
+    }
+
+    .card-title-zh {
+      font-size: 24px;
+      font-weight: 800;
+      margin: 0 0 12px;
+      color: #111111;
+    }
+
+    .card-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+    }
+
+    .t1 .tag { background: var(--t1-soft); color: var(--t1-dark); border-color: var(--t1-border); }
+    .t2 .tag { background: var(--t2-soft); color: var(--t2-dark); border-color: var(--t2-main); }
+    .t3 .tag { background: var(--t3-soft); color: var(--t3-dark); border-color: var(--t3-border); }
+
+    .card-desc {
+      font-size: 14px;
+      color: #444444;
+      margin: 0 0 24px;
+      flex-grow: 1;
+    }
+
+    .card-btn {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: var(--radius-md);
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .t1 .card-btn { background: var(--t1-main); }
+    .t1 .card-btn:hover { background: var(--t1-dark); }
+    .t2 .card-btn { background: var(--t2-main); color: var(--t2-ink); }
+    .t2 .card-btn:hover { background: #12d4a7; }
+    .t3 .card-btn { background: var(--t3-main); }
+    .t3 .card-btn:hover { background: var(--t3-dark); }
+
+    .home-footer {
+      text-align: center;
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-light);
+      color: #666666;
+      font-size: 13px;
+    }
+
+    /* =========================================
+       模擬器共用頂部導覽與元件
+       ========================================= */
+    .sim-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+      border-bottom: 1.5px solid var(--border-light);
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border-strong);
+      background: #FFFFFF;
+      color: #111111;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .back-btn:hover {
+      background: #F8FAFC;
+      border-color: #111111;
+      transform: translateX(-3px);
+    }
+
+    .sim-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .sim-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      color: #FFFFFF;
+    }
+
+    .sim-title {
+      font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .panel {
+      background: #FFFFFF;
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 800;
+      margin: 0 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-strong);
+      background: #FFFFFF;
+      color: #111111;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #F3F4F6;
+      border-color: #94A3B8;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 12px;
+    }
+
+    .btn-t1 { background: var(--t1-main); color: #FFFFFF; border-color: var(--t1-main); }
+    .btn-t1:hover:not(:disabled) { background: var(--t1-dark); border-color: var(--t1-dark); }
+
+    .btn-t2 { background: var(--t2-main); color: var(--t2-ink); border-color: var(--t2-main); font-weight: 700; }
+    .btn-t2:hover:not(:disabled) { background: #12d4a7; border-color: #12d4a7; }
+
+    .btn-t3 { background: var(--t3-main); color: #FFFFFF; border-color: var(--t3-main); }
+    .btn-t3:hover:not(:disabled) { background: var(--t3-dark); border-color: var(--t3-dark); }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 720px) {
+      .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .metric-card {
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      background: #FAFAFA;
+      transform: translateY(10px);
+      opacity: 0.92;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+
+    .metric-card.pop {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: #555555;
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 800;
+      color: #111111;
+    }
+
+    /* 共用滑動頁籤 */
+    .tab-group {
+      display: inline-flex;
+      background: #F1F5F9;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      padding: 7px 14px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: #475569;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.22s ease;
+    }
+
+    .tab-btn.active-t1 { background: var(--t1-main); color: #FFFFFF; }
+    .tab-btn.active-t3 { background: var(--t3-main); color: #FFFFFF; }
+
+    /* 滑動展開區塊動畫 */
+    .slide-reveal {
+      animation: slideRevealIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes slideRevealIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 共用表格 */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border-light);
+      text-align: center;
+    }
+
+    th {
+      background: #F8FAFC;
+      font-weight: 700;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    input[type="text"], input[type="number"] {
+      border: 1.5px solid var(--border-strong);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 13px;
+      font-family: var(--font-mono);
+      color: #111111;
+      background: #FFFFFF;
+    }
+
+    input[type="text"]:focus, input[type="number"]:focus {
+      outline: none;
+      border-color: #111111;
+    }
+
+    .toast-box {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #111111;
+      color: #FFFFFF;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+      transform: translateY(80px);
+      opacity: 0;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+      z-index: 100;
+      max-width: 340px;
+    }
+
+    .toast-box.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* =========================================
+       Task 1: CPU 排程專屬樣式 (天藍色)
+       ========================================= */
+    .t1-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 960px) {
+      .t1-grid { grid-template-columns: 1fr; }
+    }
+
+    .ready-queue-stage {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      background: #F0F9FF;
+      border: 1.5px solid var(--t1-border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+
+    .cpu-slot {
+      min-width: 140px;
+      padding: 12px 16px;
+      background: #FFFFFF;
+      border: 2px solid var(--t1-main);
+      border-radius: var(--radius-md);
+      text-align: center;
+    }
+
+    .cpu-slot-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--t1-dark);
+      margin-bottom: 6px;
+    }
+
+    .cpu-running-pill {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 8px;
+      background: var(--t1-main);
+      color: #FFFFFF;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 15px;
+      min-width: 82px;
+      transition: transform 0.22s ease, background 0.22s ease;
+    }
+
+    .cpu-running-pill.idle {
+      background: #CBD5E1;
+      color: #334155;
+    }
+
+    .rq-container {
+      flex: 1;
+      min-width: 240px;
+    }
+
+    .rq-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: #0369A1;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .rq-track {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 68px;
+      padding: 12px 14px;
+      background: #FFFFFF;
+      border: 1.5px dashed var(--t1-border);
+      border-radius: 10px;
+      overflow: visible;
+      flex-wrap: wrap;
+    }
+
+    /* 專屬果凍彈跳佇列動畫 (Jelly Pop-in + FLIP Jelly Shift) */
+    .rq-node {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 62px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--t1-soft);
+      border: 2px solid var(--t1-main);
+      color: var(--t1-dark);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 4px 10px rgba(2, 132, 199, 0.16);
+      transform-origin: center bottom;
+      flex-shrink: 0;
+      cursor: pointer;
+      will-change: transform;
+    }
+
+    .rq-node:hover {
+      animation: jellyHover 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .rq-node.jelly-enter {
+      animation: jellyPopIn 0.62s cubic-bezier(0.28, 0.84, 0.42, 1) forwards;
+    }
+
+    .rq-node.jelly-shift {
+      animation: jellyShift 0.56s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .rq-node span.rem {
+      font-size: 10px;
+      color: #334155;
+      font-weight: 700;
+    }
+
+    @keyframes jellyPopIn {
+      0%   { opacity: 0; transform: scale(0.25, 0.25) translateY(18px); }
+      30%  { opacity: 1; transform: scale(1.26, 0.72) translateY(-6px); }
+      50%  { opacity: 1; transform: scale(0.84, 1.18) translateY(2px); }
+      68%  { opacity: 1; transform: scale(1.10, 0.91) translateY(-1px); }
+      84%  { opacity: 1; transform: scale(0.96, 1.04) translateY(0); }
+      100% { opacity: 1; transform: scale(1, 1) translateY(0); }
+    }
+
+    @keyframes jellyShift {
+      0%   { transform: scale(1, 1) skewX(0deg); }
+      25%  { transform: scale(1.18, 0.84) skewX(-6deg); }
+      52%  { transform: scale(0.90, 1.12) skewX(4deg); }
+      76%  { transform: scale(1.06, 0.95) skewX(-2deg); }
+      100% { transform: scale(1, 1) skewX(0deg); }
+    }
+
+    @keyframes jellyHover {
+      0%   { transform: scale(1, 1); }
+      30%  { transform: scale(1.14, 0.88); }
+      60%  { transform: scale(0.94, 1.08); }
+      100% { transform: scale(1, 1); }
+    }
+
+    .cpu-running-pill.cpu-jelly {
+      animation: jellyPopIn 0.52s cubic-bezier(0.28, 0.84, 0.42, 1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .rq-node, .rq-node.jelly-enter, .rq-node.jelly-shift, .cpu-running-pill.cpu-jelly {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+
+    /* 滑動式 Gantt Chart */
+    .gantt-wrap {
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      background: #FAFAFA;
+      overflow-x: auto;
+    }
+
+    .gantt-bar-area {
+      display: flex;
+      align-items: stretch;
+      min-height: 54px;
+      gap: 2px;
+      width: 100%;
+    }
+
+    .gantt-seg {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      color: #FFFFFF;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 800;
+      padding: 6px 4px;
+      min-width: 38px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.18);
+      animation: ganttSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      transition: transform 0.18s ease, filter 0.18s ease;
+    }
+
+    .gantt-seg:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.06);
+    }
+
+    .gantt-seg.idle {
+      background: repeating-linear-gradient(
+        45deg,
+        #E2E8F0,
+        #E2E8F0 6px,
+        #CBD5E1 6px,
+        #CBD5E1 12px
+      );
+      color: #334155;
+      box-shadow: none;
+    }
+
+    @keyframes ganttSlideIn {
+      from { opacity: 0; transform: translateX(-12px) scaleX(0.85); }
+      to { opacity: 1; transform: translateX(0) scaleX(1); }
+    }
+
+    .gantt-ticks {
+      display: flex;
+      align-items: center;
+      margin-top: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #64748B;
+      width: 100%;
+    }
+
+    .gantt-tick-item {
+      min-width: 38px;
+      text-align: left;
+      flex-shrink: 0;
+    }
+
+    .gantt-detail {
+      margin-top: 8px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--t1-dark);
+      min-height: 20px;
+    }
+
+    /* 共用演算法比較長條圖 (Task 1 & Task 3) */
+    .compare-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 140px 1fr 180px;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    @media (max-width: 640px) {
+      .bar-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+    }
+
+    .bar-track {
+      height: 16px;
+      background: #E2E8F0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* =========================================
+       Task 2: 程序同步專屬樣式 (#17e8b7)
+       ========================================= */
+    .mode-switch {
+      display: inline-flex;
+      position: relative;
+      background: var(--t2-soft);
+      border: 1.5px solid var(--t2-main);
+      border-radius: 999px;
+      padding: 4px;
+      cursor: pointer;
+    }
+
+    .mode-switch-btn {
+      position: relative;
+      z-index: 2;
+      padding: 7px 16px;
+      border: none;
+      background: transparent;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--t2-dark);
+      cursor: pointer;
+      border-radius: 999px;
+      transition: color 0.25s ease;
+    }
+
+    .mode-switch-btn.active {
+      color: var(--t2-ink);
+    }
+
+    .mode-slider {
+      position: absolute;
+      z-index: 1;
+      top: 4px;
+      left: 4px;
+      height: calc(100% - 8px);
+      width: calc(50% - 4px);
+      border-radius: 999px;
+      background: var(--t2-main);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sync-stage {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 0.95fr 1fr;
+      gap: 18px;
+      align-items: stretch;
+      padding: 20px;
+      background: var(--t2-soft);
+      border: 1.5px solid var(--t2-main);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 820px) {
+      .sync-stage {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .thread-box, .shared-box {
+      background: #FFFFFF;
+      border: 1.5px solid var(--t2-border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      z-index: 2;
+    }
+
+    .shared-box {
+      border-color: var(--t2-main);
+      border-width: 2px;
+      text-align: center;
+      background: #FFFFFF;
+    }
+
+    .counter-display {
+      font-family: var(--font-mono);
+      font-size: 46px;
+      font-weight: 800;
+      color: var(--t2-dark);
+      margin: 8px 0;
+      transition: transform 0.25s ease, color 0.25s ease;
+    }
+
+    .counter-display.pulse {
+      transform: scale(1.18);
+      color: var(--t2-dark);
+      text-shadow: 0 0 12px rgba(23, 232, 183, 0.65);
+    }
+
+    .reg-box {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 800;
+      padding: 10px 12px;
+      background: var(--t2-soft);
+      border: 1.5px solid var(--t2-main);
+      border-radius: 10px;
+      text-align: center;
+      margin: 10px 0;
+      color: var(--t2-ink);
+      transition: transform 0.25s ease, background 0.25s ease;
+    }
+
+    .reg-box.pulse {
+      transform: scale(1.08);
+      background: var(--t2-main);
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 10px 0 14px;
+    }
+
+    .step-item {
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-light);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      color: #64748B;
+      background: #F8FAFC;
+      transition: all 0.22s ease;
+    }
+
+    .step-item.current {
+      border-color: var(--t2-main);
+      background: var(--t2-soft);
+      color: var(--t2-ink);
+      font-weight: 700;
+      transform: translateX(4px);
+    }
+
+    .step-item.done {
+      background: #ECFDF5;
+      border-color: #A7F3D0;
+      color: #065F46;
+    }
+
+    .lock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: #F8FAFC;
+      color: #475569;
+    }
+
+    .lock-badge.holding {
+      background: var(--t2-main);
+      border-color: var(--t2-dark);
+      color: var(--t2-ink);
+      box-shadow: 0 0 10px rgba(23, 232, 183, 0.45);
+    }
+
+    .lock-badge.waiting {
+      background: #FEF3C7;
+      border-color: #F59E0B;
+      color: #92400E;
+    }
+
+    .waiting-queue-bar {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: var(--t2-soft);
+      border: 1.5px dashed var(--t2-dark);
+      border-radius: 10px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--t2-ink);
+      font-weight: 700;
+    }
+
+    /* 滑動 Value Token (#17e8b7) */
+    .value-token {
+      position: fixed;
+      z-index: 90;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--t2-main);
+      color: var(--t2-ink);
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 13px;
+      box-shadow: 0 8px 20px rgba(23, 232, 183, 0.45);
+      border: 1.5px solid var(--t2-dark);
+      pointer-events: none;
+      transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+
+    .lost-update-banner {
+      display: none;
+      background: #FEF2F2;
+      border: 1.5px solid #EF4444;
+      border-left: 6px solid #EF4444;
+      color: #7F1D1D;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      font-weight: 600;
+      animation: slideRevealIn 0.35s ease;
+    }
+
+    .lost-update-banner.show {
+      display: block;
+    }
+
+    .trace-list {
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .trace-item {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #FAFAFA;
+      border: 1px solid var(--border-light);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      animation: slideInRow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes slideInRow {
+      from { opacity: 0; transform: translateX(-14px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    /* =========================================
+       Task 3: 頁面置換專屬樣式 (墨綠色)
+       ========================================= */
+    .ref-track-wrap {
+      background: #F4F9F6;
+      border: 1.5px solid var(--t3-border);
+      border-radius: var(--radius-lg);
+      padding: 36px 16px 16px;
+      overflow-x: auto;
+      margin-bottom: 18px;
+    }
+
+    .ref-track {
+      position: relative;
+      display: inline-flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .ref-cursor {
+      position: absolute;
+      top: -28px;
+      left: 0;
+      width: 44px;
+      height: 22px;
+      background: var(--t3-main);
+      color: #FFFFFF;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+
+    .ref-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      width: 44px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .ref-num {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1.5px solid var(--t3-border);
+      background: #FFFFFF;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 800;
+      color: #111111;
+      transition: all 0.22s ease;
+    }
+
+    .ref-cell.active .ref-num {
+      background: var(--t3-main);
+      border-color: var(--t3-dark);
+      color: #FFFFFF;
+      transform: translateY(-2px);
+    }
+
+    .ref-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+    .ref-badge.hit { background: #D1FAE5; color: #065F46; }
+    .ref-badge.fault { background: #FEE2E2; color: #991B1B; }
+
+    .t3-stage-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 20px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 820px) {
+      .t3-stage-grid { grid-template-columns: 1fr; }
+    }
+
+    .frames-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .frame-slot {
+      display: grid;
+      grid-template-columns: 80px 1fr 150px;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1.5px solid var(--t3-border);
+      background: #FFFFFF;
+      overflow: hidden;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .frame-slot.hit-flash {
+      border-color: var(--t3-main);
+      box-shadow: 0 0 0 4px rgba(27, 67, 50, 0.16);
+      background: var(--t3-soft);
+    }
+
+    .frame-slot.clock-ptr {
+      border-left: 6px solid var(--t3-main);
+    }
+
+    .frame-name {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--t3-dark);
+    }
+
+    .frame-val-box {
+      position: relative;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #F4F9F6;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .frame-val {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--t3-dark);
+      animation: pageSlideIn 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes pageSlideIn {
+      from { opacity: 0; transform: translateX(-24px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .frame-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #475569;
+      text-align: right;
+    }
+
+    .reason-card {
+      background: var(--t3-soft);
+      border: 1.5px solid var(--t3-border);
+      border-left: 5px solid var(--t3-main);
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 14px;
+      line-height: 1.65;
+      color: #111111;
+    }
+
+    .matrix-table td.cur-col, .matrix-table th.cur-col {
+      background: var(--t3-soft);
+      font-weight: 800;
+    }
+
+    .matrix-table th.clickable {
+      cursor: pointer;
+    }
+
+    .matrix-table th.clickable:hover {
+      background: #E2ECE7;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-viewport">
+    <!-- =========================================================
+         首頁 (純白底 #FFFFFF、黑色文字 #111111、三欄左至右)
+         ========================================================= -->
+    <section id="view-home" class="view active" aria-label="首頁">
+      <div class="container">
+        <header class="home-header">
+          <div class="home-badge">Interactive OS Simulators</div>
+          <h1 class="home-title">Operating System Lab</h1>
+          <p class="home-subtitle">創意作業系統互動模擬器</p>
+          <p class="home-desc">
+            透過可操作的滑動視覺化動畫，親手觀察 CPU 排程演算法、執行緒同步競爭條件與頁面置換策略的運作原理。
+          </p>
+        </header>
+
+        <main class="home-grid">
+          <!-- 左：CPU 排程 (天藍色) -->
+          <article class="entry-card t1" onclick="navigateTo('task1')">
+            <div class="card-top">
+              <span class="card-num">TASK 01</span>
+              <div class="card-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                  <rect x="9" y="9" width="6" height="6"></rect>
+                  <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>
+                </svg>
+              </div>
+            </div>
+            <div class="card-title-en">CPU Scheduling</div>
+            <h2 class="card-title-zh">CPU 排程</h2>
+            <div class="card-tags">
+              <span class="tag">FCFS</span>
+              <span class="tag">SJF</span>
+              <span class="tag">RR</span>
+            </div>
+            <p class="card-desc">
+              自訂到達與執行時間，觀察專屬 Ready Queue 入隊/出隊動畫、滑動式 Gantt Chart，並比較各演算法平均等待時間。
+            </p>
+            <button type="button" class="card-btn">進入模擬器 →</button>
+          </article>
+
+          <!-- 中：程序同步 (青銅色) -->
+          <article class="entry-card t2" onclick="navigateTo('task2')">
+            <div class="card-top">
+              <span class="card-num">TASK 02</span>
+              <div class="card-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              </div>
+            </div>
+            <div class="card-title-en">Process Synchronization</div>
+            <h2 class="card-title-zh">程序同步</h2>
+            <div class="card-tags">
+              <span class="tag">Mutex</span>
+              <span class="tag">Lost Update</span>
+            </div>
+            <p class="card-desc">
+              逐步控制雙執行緒交錯執行 LOAD / ADD / STORE，透過數值滑動動畫重現競爭條件，並驗證 Mutex 鎖與等待佇列效果。
+            </p>
+            <button type="button" class="card-btn">進入模擬器 →</button>
+          </article>
+
+          <!-- 右：頁面置換 (墨綠色) -->
+          <article class="entry-card t3" onclick="navigateTo('task3')">
+            <div class="card-top">
+              <span class="card-num">TASK 03</span>
+              <div class="card-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <path d="M14 2v6h6"></path>
+                  <path d="M8 13h8M8 17h5"></path>
+                </svg>
+              </div>
+            </div>
+            <div class="card-title-en">Page Replacement</div>
+            <h2 class="card-title-zh">頁面置換</h2>
+            <div class="card-tags">
+              <span class="tag">FIFO</span>
+              <span class="tag">LRU</span>
+              <span class="tag">Clock</span>
+            </div>
+            <p class="card-desc">
+              自訂 Reference String 與 Frame 數量，以滑動游標與插槽動畫比較 Page Hit / Fault 差異與 Belady's Anomaly。
+            </p>
+            <button type="button" class="card-btn">進入模擬器 →</button>
+          </article>
+        </main>
+
+        <footer class="home-footer">
+          Operating System Lab · 純 HTML / CSS / JavaScript 單頁互動模擬器 · 支援桌機與行動裝置
+        </footer>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         Task 1: CPU 排程模擬器 (天藍色 #0EA5E9)
+         ========================================================= -->
+    <section id="view-task1" class="view" aria-label="CPU 排程模擬器">
+      <div class="container">
+        <div class="sim-topbar">
+          <button type="button" class="back-btn" onclick="navigateTo('home')">← 返回首頁</button>
+          <div class="sim-title-group">
+            <span class="sim-pill" style="background: var(--t1-main);">TASK 01</span>
+            <h1 class="sim-title">CPU 排程模擬器</h1>
+          </div>
+          <div class="controls-row">
+            <button type="button" class="btn btn-sm" onclick="t1LoadPreset(1)">範例 1：到達時間交錯</button>
+            <button type="button" class="btn btn-sm" onclick="t1LoadPreset(2)">範例 2：含 CPU 閒置</button>
+          </div>
+        </div>
+
+        <div class="t1-grid">
+          <!-- 左側：參數輸入區 -->
+          <div class="panel">
+            <div class="panel-title">
+              <span>演算法與行程參數</span>
+              <div class="controls-row">
+                <button type="button" class="btn btn-sm" onclick="t1AddProcess()">+ 新增行程</button>
+                <button type="button" class="btn btn-sm" onclick="t1RandomProcesses()">隨機產生</button>
+                <button type="button" class="btn btn-sm" onclick="t1ResetDefault()">重設</button>
+              </div>
+            </div>
+
+            <div class="controls-row" style="margin-bottom: 14px; justify-content: space-between;">
+              <div class="tab-group">
+                <button type="button" class="tab-btn active-t1" id="t1-tab-FCFS" onclick="t1SetAlgo('FCFS')">FCFS</button>
+                <button type="button" class="tab-btn" id="t1-tab-SJF" onclick="t1SetAlgo('SJF')">SJF (非搶先)</button>
+                <button type="button" class="tab-btn" id="t1-tab-RR" onclick="t1SetAlgo('RR')">RR (Round Robin)</button>
+              </div>
+              <div id="t1-quantum-wrap" style="display: none; align-items: center; gap: 8px; font-size: 13px; font-weight: 700;">
+                <span>Quantum:</span>
+                <input type="range" id="t1-q-range" min="1" max="8" value="2" oninput="t1SyncQuantum(this.value)" />
+                <input type="number" id="t1-q-num" min="1" max="20" value="2" style="width: 54px;" onchange="t1SyncQuantum(this.value)" />
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>PID</th>
+                    <th>Arrival Time (AT)</th>
+                    <th>Burst Time (BT)</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="t1-input-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 右側：控制列、Ready Queue、Gantt Chart -->
+          <div class="panel">
+            <div class="panel-title">
+              <span>模擬播放與 Ready Queue 動畫</span>
+              <span class="mono" style="font-size: 13px; color: var(--t1-dark);">目前時間 t = <strong id="t1-current-t">0</strong></span>
+            </div>
+
+            <div class="controls-row" style="margin-bottom: 14px;">
+              <button type="button" class="btn btn-t1" id="t1-btn-play" onclick="t1Play()">▶ 開始動畫</button>
+              <button type="button" class="btn" id="t1-btn-pause" onclick="t1Pause()" disabled>⏸ 暫停</button>
+              <button type="button" class="btn" onclick="t1Step()">⏭ 單步執行</button>
+              <button type="button" class="btn" onclick="t1Finish()">⏩ 立即完成</button>
+              <button type="button" class="btn" onclick="t1ResetPlayback()">↺ 重設播放</button>
+              <label style="font-size: 12px; color: #555; display: inline-flex; align-items: center; gap: 6px; margin-left: auto;">
+                速度 <input type="range" id="t1-speed" min="0.5" max="3" step="0.5" value="1.5" oninput="t1UpdateSpeed(this.value)" style="width: 80px;" />
+                <span class="mono" id="t1-speed-label">1.5x</span>
+              </label>
+            </div>
+
+            <!-- 專屬 Ready Queue 果凍彈跳動畫區 -->
+            <div class="ready-queue-stage">
+              <div class="cpu-slot">
+                <div class="cpu-slot-label">CPU 執行槽 (Running)</div>
+                <div id="t1-cpu-pill" class="cpu-running-pill idle">IDLE</div>
+              </div>
+              <div class="rq-container">
+                <div class="rq-label">
+                  <span>Ready Queue（果凍彈跳佇列：左側出隊 ← 排隊等待 ← 右側入隊）</span>
+                  <span id="t1-rq-count">0 個行程</span>
+                </div>
+                <div class="rq-track" id="t1-rq-track">
+                  <span style="font-size: 12px; color: #94A3B8;">佇列目前為空</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 滑動式 Gantt Chart -->
+            <div style="font-size: 13px; font-weight: 700; margin-bottom: 6px;">滑動式 Gantt Chart</div>
+            <div class="gantt-wrap">
+              <div class="gantt-bar-area" id="t1-gantt-bar"></div>
+              <div class="gantt-ticks" id="t1-gantt-ticks"></div>
+            </div>
+            <div class="gantt-detail" id="t1-gantt-detail">滑鼠移上或點擊 Gantt 區段可檢視詳情。</div>
+          </div>
+        </div>
+
+        <!-- 指標卡與結果表 -->
+        <div class="panel slide-reveal">
+          <div class="panel-title">
+            <span>統計指標與排程結果表</span>
+            <button type="button" class="btn btn-t1 btn-sm" onclick="t1CompareAll()">📊 演算法比較 (Compare All)</button>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric-card pop">
+              <div class="metric-label">平均等待時間 (Avg WT)</div>
+              <div class="metric-value" id="t1-m-wt" style="color: var(--t1-dark);">-</div>
+            </div>
+            <div class="metric-card pop">
+              <div class="metric-label">平均週轉時間 (Avg TAT)</div>
+              <div class="metric-value" id="t1-m-tat">-</div>
+            </div>
+            <div class="metric-card pop">
+              <div class="metric-label">平均回應時間 (Avg RT)</div>
+              <div class="metric-value" id="t1-m-rt">-</div>
+            </div>
+            <div class="metric-card pop">
+              <div class="metric-label">CPU 使用率 (Util)</div>
+              <div class="metric-value" id="t1-m-util">-</div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>PID</th><th>AT</th><th>BT</th><th>CT</th><th>TAT</th><th>WT</th><th>RT</th>
+                </tr>
+              </thead>
+              <tbody id="t1-result-body"></tbody>
+            </table>
+          </div>
+
+          <!-- 比較面板 -->
+          <div id="t1-compare-panel" style="display: none; margin-top: 20px; padding-top: 16px; border-top: 1.5px solid var(--border-light);">
+            <div style="font-size: 14px; font-weight: 800; margin-bottom: 8px;">演算法比較（同一組輸入 · 平均等待時間 Avg WT）</div>
+            <div class="compare-bars" id="t1-compare-bars"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         Task 2: 程序同步模擬器 (#17e8b7)
+         ========================================================= -->
+    <section id="view-task2" class="view" aria-label="程序同步模擬器">
+      <div class="container">
+        <div class="sim-topbar">
+          <button type="button" class="back-btn" onclick="navigateTo('home')">← 返回首頁</button>
+          <div class="sim-title-group">
+            <span class="sim-pill" style="background: var(--t2-main); color: var(--t2-ink);">TASK 02</span>
+            <h1 class="sim-title">程序同步模擬器</h1>
+          </div>
+          <div class="controls-row">
+            <button type="button" class="btn btn-sm" onclick="t2RunDemo('race')">⚡ 自動重現 Lost Update (0 → 1)</button>
+            <button type="button" class="btn btn-sm btn-t2" onclick="t2RunDemo('mutex')">🔒 自動驗證 Mutex (0 → 2)</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="controls-row" style="justify-content: space-between;">
+            <div class="controls-row">
+              <span style="font-size: 13px; font-weight: 700;">同步模式：</span>
+              <div class="mode-switch" role="group" aria-label="同步模式切換">
+                <div class="mode-slider" id="t2-mode-slider"></div>
+                <button type="button" class="mode-switch-btn active" id="t2-btn-nolock" onclick="t2SetMode('nolock')">無鎖模式 (No Lock)</button>
+                <button type="button" class="mode-switch-btn" id="t2-btn-mutex" onclick="t2SetMode('mutex')">Mutex 鎖模式</button>
+              </div>
+            </div>
+            <div class="controls-row">
+              <label style="font-size: 13px; font-weight: 700;">
+                counter 初值：
+                <input type="number" id="t2-init-val" value="0" style="width: 68px;" onchange="t2Reset()" />
+              </label>
+              <button type="button" class="btn" onclick="t2Reset()">↺ 重設狀態</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lost-update-banner" id="t2-lost-banner">
+          ⚠ 偵測到 <strong>Lost Update（遺失更新）</strong>！兩個執行緒都已執行完成，預期結果應為 <span id="t2-expected-val" class="mono">2</span>，但實際共享變數 <span class="mono">counter</span> 為 <span id="t2-actual-val" class="mono">1</span>。原因：兩者在無鎖狀態下交錯讀取舊值並各自寫回，後者覆蓋了前者的累加結果。
+        </div>
+
+        <!-- 視覺化滑動動畫舞台 -->
+        <div class="sync-stage">
+          <!-- Thread 1 -->
+          <div class="thread-box" id="t2-box-t1">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong style="font-size: 16px;">Thread 1 (T1)</strong>
+                <span class="lock-badge" id="t2-lock-t1">無鎖</span>
+              </div>
+              <div class="reg-box" id="t2-reg-t1">reg = -</div>
+              <div class="step-list" id="t2-steps-t1"></div>
+            </div>
+            <button type="button" class="btn btn-t2" id="t2-step-btn-t1" onclick="t2Step('T1')">執行 T1 下一步</button>
+          </div>
+
+          <!-- Shared Memory -->
+          <div class="shared-box" id="t2-box-shared">
+            <div>
+              <div style="font-family:var(--font-mono); font-size:12px; font-weight:700; color:var(--t2-dark);">SHARED MEMORY</div>
+              <div style="font-size:14px; font-weight:700; margin-top:4px;">共享變數 counter</div>
+              <div class="counter-display" id="t2-counter-val">0</div>
+              <div style="margin-top:8px;">
+                <span class="lock-badge" id="t2-mutex-owner">Mutex: 未啟用</span>
+              </div>
+            </div>
+            <div class="waiting-queue-bar" id="t2-waiting-queue">
+              Waiting Queue（等待佇列）：空
+            </div>
+          </div>
+
+          <!-- Thread 2 -->
+          <div class="thread-box" id="t2-box-t2">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong style="font-size: 16px;">Thread 2 (T2)</strong>
+                <span class="lock-badge" id="t2-lock-t2">無鎖</span>
+              </div>
+              <div class="reg-box" id="t2-reg-t2">reg = -</div>
+              <div class="step-list" id="t2-steps-t2"></div>
+            </div>
+            <button type="button" class="btn btn-t2" id="t2-step-btn-t2" onclick="t2Step('T2')">執行 T2 下一步</button>
+          </div>
+        </div>
+
+        <!-- 執行歷史追蹤 -->
+        <div class="panel">
+          <div class="panel-title">
+            <span>執行歷史追蹤紀錄 (Execution Trace)</span>
+            <span class="mono" style="font-size:12px; color:#64748B;" id="t2-trace-count">0 步</span>
+          </div>
+          <div class="trace-list" id="t2-trace-list">
+            <div style="font-size:13px; color:#94A3B8;">點擊上方「執行 T1 / T2 下一步」或自動展示按鈕開始觀察。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         Task 3: 頁面置換模擬器 (墨綠色 #1B4332)
+         ========================================================= -->
+    <section id="view-task3" class="view" aria-label="頁面置換模擬器">
+      <div class="container">
+        <div class="sim-topbar">
+          <button type="button" class="back-btn" onclick="navigateTo('home')">← 返回首頁</button>
+          <div class="sim-title-group">
+            <span class="sim-pill" style="background: var(--t3-main);">TASK 03</span>
+            <h1 class="sim-title">頁面置換模擬器</h1>
+          </div>
+          <div class="controls-row">
+            <button type="button" class="btn btn-sm" onclick="t3LoadPreset(1)">範例 1：FIFO vs LRU 差異</button>
+            <button type="button" class="btn btn-sm" onclick="t3LoadPreset(2)">範例 2：Belady's (F=4)</button>
+            <button type="button" class="btn btn-sm" onclick="t3LoadPreset(3)">範例 3：Belady's (F=3)</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="controls-row" style="justify-content: space-between; margin-bottom: 14px;">
+            <div class="controls-row" style="flex: 1; min-width: 260px;">
+              <label style="font-size: 13px; font-weight: 700;">Reference String：</label>
+              <input type="text" id="t3-ref-input" value="7 0 1 2 0 3 0 4 2 3 0 3 2" style="flex:1; min-width: 220px;" />
+            </div>
+            <div class="controls-row">
+              <label style="font-size: 13px; font-weight: 700;">
+                Frames：
+                <input type="number" id="t3-frames-input" min="1" max="7" value="3" style="width: 58px;" />
+              </label>
+              <div class="tab-group">
+                <button type="button" class="tab-btn active-t3" id="t3-tab-FIFO" onclick="t3SetAlgo('FIFO')">FIFO</button>
+                <button type="button" class="tab-btn" id="t3-tab-LRU" onclick="t3SetAlgo('LRU')">LRU</button>
+                <button type="button" class="tab-btn" id="t3-tab-Clock" onclick="t3SetAlgo('Clock')">Clock</button>
+              </div>
+              <button type="button" class="btn btn-t3" onclick="t3BuildSimulation()">套用並模擬</button>
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <button type="button" class="btn" onclick="t3Prev()">⏮ 上一步</button>
+            <button type="button" class="btn btn-t3" id="t3-btn-play" onclick="t3TogglePlay()">▶ 自動播放</button>
+            <button type="button" class="btn" onclick="t3Next()">⏭ 下一步</button>
+            <button type="button" class="btn" onclick="t3JumpEnd()">⏩ 跳至結尾</button>
+            <button type="button" class="btn" onclick="t3ResetStep()">↺ 重設</button>
+            <label style="font-size: 12px; color: #555; display: inline-flex; align-items: center; gap: 6px; margin-left: auto;">
+              速度 <input type="range" id="t3-speed" min="0.5" max="3" step="0.5" value="1" oninput="document.getElementById('t3-speed-lbl').textContent=this.value+'x'" style="width: 80px;" />
+              <span class="mono" id="t3-speed-lbl">1x</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Reference String 滑動游標軌道 -->
+        <div class="ref-track-wrap">
+          <div class="ref-track" id="t3-ref-track">
+            <div class="ref-cursor" id="t3-ref-cursor">▼</div>
+          </div>
+        </div>
+
+        <!-- Frame 插槽與原因說明 -->
+        <div class="t3-stage-grid">
+          <div class="panel" style="margin-bottom: 0;">
+            <div class="panel-title">
+              <span>即時 Frame 視覺插槽</span>
+              <span class="mono" style="font-size:12px; color:var(--t3-dark);" id="t3-algo-meta">FIFO 策略</span>
+            </div>
+            <div class="frames-stack" id="t3-frames-stack"></div>
+          </div>
+
+          <div class="panel" style="margin-bottom: 0;">
+            <div class="panel-title">
+              <span>置換原因提示與統計指標</span>
+              <span class="mono" style="font-size:12px; color:#555;" id="t3-step-label">步驟 0 / 0</span>
+            </div>
+            <div class="reason-card" id="t3-reason-card" style="margin-bottom: 16px;">
+              請點擊「下一步」或「自動播放」開始逐步觀察頁面置換過程。
+            </div>
+            <div class="metrics-grid" style="margin-bottom: 0;">
+              <div class="metric-card pop">
+                <div class="metric-label">Page Hit</div>
+                <div class="metric-value" id="t3-m-hit" style="color: #065F46;">0</div>
+              </div>
+              <div class="metric-card pop">
+                <div class="metric-label">Page Fault</div>
+                <div class="metric-value" id="t3-m-fault" style="color: #991B1B;">0</div>
+              </div>
+              <div class="metric-card pop">
+                <div class="metric-label">Hit Rate</div>
+                <div class="metric-value" id="t3-m-hr">0%</div>
+              </div>
+              <div class="metric-card pop">
+                <div class="metric-label">Fault Rate</div>
+                <div class="metric-value" id="t3-m-fr">0%</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 完整步進矩陣表 -->
+        <div class="panel">
+          <div class="panel-title">
+            <span>步進 Frame 矩陣表（點擊任一欄位可跳轉）</span>
+          </div>
+          <div class="table-wrap">
+            <table class="matrix-table" id="t3-matrix-table"></table>
+          </div>
+        </div>
+
+        <!-- FIFO vs LRU vs Clock 比較 -->
+        <div class="panel">
+          <div class="panel-title">
+            <span>FIFO vs LRU vs Clock 比較（目前 Reference String & Frames）</span>
+          </div>
+          <div class="compare-bars" id="t3-compare-bars"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast-box" id="toast-box"></div>
+
+  <script>
+    /* =========================================================
+       共用導覽與訊息提示
+       ========================================================= */
+    let currentViewId = 'home';
+
+    function navigateTo(target) {
+      if (target === currentViewId) return;
+      const oldEl = document.getElementById('view-' + currentViewId);
+      const newEl = document.getElementById('view-' + target);
+      if (!oldEl || !newEl) return;
+
+      // 切換頁面時暫停可能還在跑的計時器
+      t1Pause();
+      t3StopPlay();
+
+      oldEl.classList.remove('active');
+      oldEl.classList.add('exit-left');
+      setTimeout(() => oldEl.classList.remove('exit-left'), 420);
+
+      newEl.classList.add('active');
+      currentViewId = target;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.classList.add('show');
+      clearTimeout(box._timer);
+      box._timer = setTimeout(() => box.classList.remove('show'), 2800);
+    }
+
+    /* =========================================================
+       TASK 1: CPU 排程模擬器
+       ========================================================= */
+    const T1_COLORS = ['#0EA5E9', '#0284C7', '#06B6D4', '#3B82F6', '#6366F1', '#0D9488', '#14B8A6', '#2563EB'];
+
+    let t1Processes = [
+      { pid: 'P1', at: 0, bt: 8 },
+      { pid: 'P2', at: 1, bt: 4 },
+      { pid: 'P3', at: 2, bt: 2 },
+      { pid: 'P4', at: 3, bt: 1 }
+    ];
+    let t1Algo = 'FCFS';
+    let t1Quantum = 2;
+    let t1SimData = null;     // { timeline, snapshots, results, metrics }
+    let t1CurrentStep = 0;    // 0 .. timeline.length
+    let t1Timer = null;
+    let t1Speed = 1.5;
+
+    function t1ColorOf(pid) {
+      if (pid === 'IDLE') return '#CBD5E1';
+      const idx = t1Processes.findIndex(p => p.pid === pid);
+      return T1_COLORS[(idx >= 0 ? idx : 0) % T1_COLORS.length];
+    }
+
+    function t1RenderInputTable() {
+      const tbody = document.getElementById('t1-input-body');
+      tbody.innerHTML = '';
+      t1Processes.forEach((p, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><input type="text" value="${p.pid}" style="width:68px; text-align:center;" onchange="t1UpdateProc(${idx}, 'pid', this.value)" /></td>
+          <td><input type="number" min="0" value="${p.at}" style="width:78px; text-align:center;" onchange="t1UpdateProc(${idx}, 'at', this.value)" /></td>
+          <td><input type="number" min="1" value="${p.bt}" style="width:78px; text-align:center;" onchange="t1UpdateProc(${idx}, 'bt', this.value)" /></td>
+          <td><button type="button" class="btn btn-sm" onclick="t1DeleteProc(${idx})">刪除</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function t1UpdateProc(idx, key, val) {
+      if (key === 'pid') t1Processes[idx].pid = (val || `P${idx + 1}`).trim();
+      if (key === 'at') t1Processes[idx].at = Math.max(0, parseInt(val, 10) || 0);
+      if (key === 'bt') t1Processes[idx].bt = Math.max(1, parseInt(val, 10) || 1);
+      t1Recompute(true);
+    }
+
+    function t1AddProcess() {
+      const nextNum = t1Processes.length + 1;
+      const maxAt = t1Processes.reduce((m, p) => Math.max(m, p.at), 0);
+      t1Processes.push({ pid: `P${nextNum}`, at: maxAt + 1, bt: Math.floor(Math.random() * 5) + 2 });
+      t1RenderInputTable();
+      t1Recompute(true);
+    }
+
+    function t1DeleteProc(idx) {
+      if (t1Processes.length <= 1) {
+        showToast('至少需保留 1 個行程。');
+        return;
+      }
+      t1Processes.splice(idx, 1);
+      t1RenderInputTable();
+      t1Recompute(true);
+    }
+
+    function t1RandomProcesses() {
+      const count = 4 + Math.floor(Math.random() * 2);
+      t1Processes = [];
+      let at = 0;
+      for (let i = 0; i < count; i++) {
+        if (i > 0) at += Math.floor(Math.random() * 3);
+        t1Processes.push({ pid: `P${i + 1}`, at, bt: Math.floor(Math.random() * 6) + 1 });
+      }
+      t1RenderInputTable();
+      t1Recompute(true);
+      showToast('已隨機產生新的行程組。');
+    }
+
+    function t1ResetDefault() {
+      t1LoadPreset(1);
+    }
+
+    function t1LoadPreset(num) {
+      if (num === 1) {
+        t1Processes = [
+          { pid: 'P1', at: 0, bt: 8 },
+          { pid: 'P2', at: 1, bt: 4 },
+          { pid: 'P3', at: 2, bt: 2 },
+          { pid: 'P4', at: 3, bt: 1 }
+        ];
+        showToast('已載入範例 1：到達時間交錯');
+      } else {
+        t1Processes = [
+          { pid: 'P1', at: 0, bt: 5 },
+          { pid: 'P2', at: 0, bt: 3 },
+          { pid: 'P3', at: 10, bt: 2 },
+          { pid: 'P4', at: 11, bt: 4 }
+        ];
+        showToast('已載入範例 2：含 CPU 閒置 (Idle)');
+      }
+      t1RenderInputTable();
+      t1Recompute(true);
+    }
+
+    function t1SetAlgo(algo) {
+      t1Algo = algo;
+      ['FCFS', 'SJF', 'RR'].forEach(a => {
+        document.getElementById('t1-tab-' + a).classList.toggle('active-t1', a === algo);
+      });
+      document.getElementById('t1-quantum-wrap').style.display = algo === 'RR' ? 'inline-flex' : 'none';
+      t1Recompute(true);
+    }
+
+    function t1SyncQuantum(val) {
+      const q = Math.max(1, parseInt(val, 10) || 1);
+      t1Quantum = q;
+      document.getElementById('t1-q-range').value = Math.min(8, q);
+      document.getElementById('t1-q-num').value = q;
+      t1Recompute(true);
+    }
+
+    function t1UpdateSpeed(val) {
+      t1Speed = parseFloat(val) || 1;
+      document.getElementById('t1-speed-label').textContent = t1Speed + 'x';
+      if (t1Timer) {
+        t1Pause();
+        t1Play();
+      }
+    }
+
+    // 核心排程計算：FCFS / SJF(非搶先) / RR(標準入隊順序)
+    function t1Simulate(procsInput, algo, quantum) {
+      const procs = procsInput.map((p, idx) => ({
+        pid: p.pid,
+        at: p.at,
+        bt: p.bt,
+        idx,
+        rem: p.bt,
+        start: null,
+        ct: 0
+      }));
+      const n = procs.length;
+      const timeline = []; // { pid, start, end, rqSnapshot }
+      let t = 0;
+      let done = 0;
+
+      if (algo === 'FCFS') {
+        const sorted = [...procs].sort((a, b) => a.at - b.at || a.idx - b.idx);
+        const queue = [...sorted];
+        while (queue.length > 0) {
+          const p = queue.shift();
+          if (t < p.at) {
+            timeline.push({ pid: 'IDLE', start: t, end: p.at, rqSnapshot: [] });
+            t = p.at;
+          }
+          p.start = t;
+          const rqSnap = queue.filter(x => x.at <= t).map(x => ({ pid: x.pid, rem: x.bt }));
+          timeline.push({ pid: p.pid, start: t, end: t + p.bt, rqSnapshot: rqSnap });
+          t += p.bt;
+          p.ct = t;
+          p.rem = 0;
+        }
+      } else if (algo === 'SJF') {
+        const remaining = [...procs];
+        while (done < n) {
+          const available = remaining.filter(p => p.rem > 0 && p.at <= t);
+          if (available.length === 0) {
+            const nextAt = Math.min(...remaining.filter(p => p.rem > 0).map(p => p.at));
+            timeline.push({ pid: 'IDLE', start: t, end: nextAt, rqSnapshot: [] });
+            t = nextAt;
+            continue;
+          }
+          available.sort((a, b) => a.bt - b.bt || a.at - b.at || a.idx - b.idx);
+          const p = available.shift();
+          const rqSnap = available.map(x => ({ pid: x.pid, rem: x.bt }));
+          p.start = t;
+          timeline.push({ pid: p.pid, start: t, end: t + p.bt, rqSnapshot: rqSnap });
+          t += p.bt;
+          p.ct = t;
+          p.rem = 0;
+          done++;
+        }
+      } else if (algo === 'RR') {
+        const sorted = [...procs].sort((a, b) => a.at - b.at || a.idx - b.idx);
+        const rq = [];
+        let ptr = 0;
+        const pushArrived = (curTime) => {
+          while (ptr < n && sorted[ptr].at <= curTime) {
+            rq.push(sorted[ptr]);
+            ptr++;
+          }
+        };
+
+        pushArrived(t);
+        while (done < n) {
+          if (rq.length === 0) {
+            const nextAt = sorted[ptr].at;
+            timeline.push({ pid: 'IDLE', start: t, end: nextAt, rqSnapshot: [] });
+            t = nextAt;
+            pushArrived(t);
+            continue;
+          }
+          const p = rq.shift();
+          if (p.start === null) p.start = t;
+          const run = Math.min(quantum, p.rem);
+          const rqSnap = rq.map(x => ({ pid: x.pid, rem: x.rem }));
+          timeline.push({ pid: p.pid, start: t, end: t + run, rqSnapshot: rqSnap });
+          t += run;
+          p.rem -= run;
+
+          // 標準教科書規則：先讓時間 t 前/同時新到達的行程入隊
+          pushArrived(t);
+          if (p.rem > 0) {
+            // 再將被搶先且仍有剩餘時間的行程放回 Ready Queue 尾端
+            rq.push(p);
+          } else {
+            p.ct = t;
+            done++;
+          }
+        }
+      }
+
+      const results = procs.map(p => {
+        const tat = p.ct - p.at;
+        const wt = tat - p.bt;
+        const rt = (p.start !== null ? p.start : p.at) - p.at;
+        return { pid: p.pid, at: p.at, bt: p.bt, ct: p.ct, tat, wt, rt };
+      });
+      const totalBurst = procs.reduce((s, p) => s + p.bt, 0);
+      const totalTime = timeline.length ? timeline[timeline.length - 1].end - timeline[0].start : 0;
+      const avgWT = results.reduce((s, r) => s + r.wt, 0) / n;
+      const avgTAT = results.reduce((s, r) => s + r.tat, 0) / n;
+      const avgRT = results.reduce((s, r) => s + r.rt, 0) / n;
+      const util = totalTime > 0 ? (totalBurst / totalTime) * 100 : 0;
+
+      return { timeline, results, metrics: { avgWT, avgTAT, avgRT, util } };
+    }
+
+    function t1Recompute(resetToEnd = false) {
+      t1Pause();
+      t1SimData = t1Simulate(t1Processes, t1Algo, t1Quantum);
+      t1CurrentStep = resetToEnd ? t1SimData.timeline.length : 0;
+      t1RenderState();
+      if (document.getElementById('t1-compare-panel').style.display === 'block') {
+        t1CompareAll();
+      }
+    }
+
+    function t1RenderState() {
+      const bar = document.getElementById('t1-gantt-bar');
+      const ticks = document.getElementById('t1-gantt-ticks');
+      const rqTrack = document.getElementById('t1-rq-track');
+      const cpuPill = document.getElementById('t1-cpu-pill');
+      const curT = document.getElementById('t1-current-t');
+
+      bar.innerHTML = '';
+      ticks.innerHTML = '';
+
+      const shown = t1SimData.timeline.slice(0, t1CurrentStep);
+      const totalEnd = t1SimData.timeline.length ? t1SimData.timeline[t1SimData.timeline.length - 1].end : 1;
+
+      shown.forEach(seg => {
+        const dur = seg.end - seg.start;
+        const pct = Math.max(4, (dur / totalEnd) * 100);
+        const div = document.createElement('div');
+        div.className = 'gantt-seg' + (seg.pid === 'IDLE' ? ' idle' : '');
+        div.style.flex = `${dur} 0 ${Math.max(38, pct * 3)}px`;
+        div.style.background = seg.pid === 'IDLE' ? undefined : t1ColorOf(seg.pid);
+        div.innerHTML = `<span>${seg.pid}</span><span style="font-size:10px; opacity:0.9;">${seg.start}-${seg.end}</span>`;
+        const info = `${seg.pid === 'IDLE' ? 'CPU 閒置' : '行程 ' + seg.pid}：t = ${seg.start} → ${seg.end}（持續 ${dur}）`;
+        div.onmouseenter = () => { document.getElementById('t1-gantt-detail').textContent = info; };
+        div.onclick = () => { document.getElementById('t1-gantt-detail').textContent = info; };
+        bar.appendChild(div);
+
+        const tk = document.createElement('div');
+        tk.className = 'gantt-tick-item';
+        tk.style.flex = `${dur} 0 ${Math.max(38, pct * 3)}px`;
+        tk.textContent = seg.start;
+        ticks.appendChild(tk);
+      });
+
+      if (shown.length > 0) {
+        const last = shown[shown.length - 1];
+        const endTick = document.createElement('span');
+        endTick.textContent = last.end;
+        ticks.appendChild(endTick);
+
+        curT.textContent = last.end;
+        const prevCpu = cpuPill.textContent;
+        cpuPill.textContent = last.pid;
+        cpuPill.className = 'cpu-running-pill' + (last.pid === 'IDLE' ? ' idle' : '');
+        cpuPill.style.background = last.pid === 'IDLE' ? '' : t1ColorOf(last.pid);
+        if (prevCpu !== last.pid && last.pid !== 'IDLE') {
+          cpuPill.classList.remove('cpu-jelly');
+          void cpuPill.offsetWidth;
+          cpuPill.classList.add('cpu-jelly');
+        }
+
+        // True FLIP + Jelly Bounce 更新 Ready Queue
+        t1UpdateReadyQueueFLIP(rqTrack, last.rqSnapshot);
+        document.getElementById('t1-rq-count').textContent = `${last.rqSnapshot.length} 個行程`;
+      } else {
+        curT.textContent = '0';
+        cpuPill.textContent = 'IDLE';
+        cpuPill.className = 'cpu-running-pill idle';
+        cpuPill.style.background = '';
+        rqTrack.innerHTML = '<span class="rq-empty" style="font-size: 12px; color: #94A3B8;">準備就緒，請按播放或單步執行</span>';
+        document.getElementById('t1-rq-count').textContent = '0 個行程';
+      }
+
+      // 更新統計指標卡與結果表
+      const m = t1SimData.metrics;
+      document.getElementById('t1-m-wt').textContent = m.avgWT.toFixed(2);
+      document.getElementById('t1-m-tat').textContent = m.avgTAT.toFixed(2);
+      document.getElementById('t1-m-rt').textContent = m.avgRT.toFixed(2);
+      document.getElementById('t1-m-util').textContent = m.util.toFixed(1) + '%';
+
+      const resBody = document.getElementById('t1-result-body');
+      resBody.innerHTML = '';
+      t1SimData.results.forEach(r => {
+        const tr = document.createElement('tr');
+        [r.pid, r.at, r.bt, r.ct, r.tat, r.wt, r.rt].forEach((val, idx) => {
+          const td = document.createElement('td');
+          td.className = idx === 0 ? '' : 'mono';
+          if (idx === 0) td.style.fontWeight = '700';
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        resBody.appendChild(tr);
+      });
+    }
+
+    // FLIP 果凍彈跳重排函式：維持 DOM 節點並計算位置變化，搭配彈性曲線與果凍形變
+    function t1UpdateReadyQueueFLIP(track, snapshot) {
+      const emptyPlaceholder = track.querySelector('.rq-empty');
+      if (emptyPlaceholder) emptyPlaceholder.remove();
+
+      if (!snapshot || snapshot.length === 0) {
+        track.innerHTML = '<span class="rq-empty" style="font-size: 12px; color: #94A3B8;">佇列目前為空</span>';
+        return;
+      }
+
+      // First: 記錄現有節點位置
+      const firstRects = new Map();
+      const existingNodes = new Map();
+      track.querySelectorAll('.rq-node').forEach(el => {
+        const pid = el.getAttribute('data-pid');
+        if (pid) {
+          firstRects.set(pid, el.getBoundingClientRect());
+          existingNodes.set(pid, el);
+        }
+      });
+
+      // 移除不在新佇列中的節點
+      const nextPids = new Set(snapshot.map(item => item.pid));
+      existingNodes.forEach((el, pid) => {
+        if (!nextPids.has(pid)) el.remove();
+      });
+
+      // 依新順序插入或重新排序節點
+      const newlyAdded = new Set();
+      snapshot.forEach(item => {
+        let node = existingNodes.get(item.pid);
+        if (!node) {
+          node = document.createElement('div');
+          node.className = 'rq-node jelly-enter';
+          node.setAttribute('data-pid', item.pid);
+          newlyAdded.add(node);
+        }
+        node.innerHTML = '';
+        const pidSpan = document.createElement('span');
+        pidSpan.textContent = item.pid;
+        const remSpan = document.createElement('span');
+        remSpan.className = 'rem';
+        remSpan.textContent = `rem:${item.rem}`;
+        node.appendChild(pidSpan);
+        node.appendChild(remSpan);
+        track.appendChild(node);
+      });
+
+      // Last -> Invert -> Play: 同時執行 FLIP 滑動位移與果凍彈性形變
+      snapshot.forEach(item => {
+        const node = existingNodes.get(item.pid);
+        const oldRect = firstRects.get(item.pid);
+        if (!oldRect || !node || newlyAdded.has(node)) return;
+
+        const newRect = node.getBoundingClientRect();
+        const dx = oldRect.left - newRect.left;
+        const dy = oldRect.top - newRect.top;
+
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          node.classList.remove('jelly-enter', 'jelly-shift');
+          try {
+            if (typeof node.animate === 'function') {
+              node.animate(
+                [
+                  { transform: `translate(${dx}px, ${dy}px) scale(1, 1) skewX(0deg)` },
+                  { transform: `translate(${dx * 0.45}px, ${dy * 0.45}px) scale(1.18, 0.84) skewX(-6deg)`, offset: 0.35 },
+                  { transform: `translate(${dx * -0.06}px, ${dy * -0.06}px) scale(0.90, 1.12) skewX(4deg)`, offset: 0.65 },
+                  { transform: 'translate(0px, 0px) scale(1.06, 0.95) skewX(-2deg)', offset: 0.84 },
+                  { transform: 'translate(0px, 0px) scale(1, 1) skewX(0deg)' }
+                ],
+                {
+                  duration: 540,
+                  easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+                }
+              );
+            } else {
+              node.style.transition = 'none';
+              node.style.transform = `translate(${dx}px, ${dy}px)`;
+              void node.offsetWidth;
+              requestAnimationFrame(() => {
+                node.style.transition = 'transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1)';
+                node.style.transform = 'translate(0, 0)';
+              });
+            }
+          } catch (e) {
+            node.style.transform = 'translate(0, 0)';
+          }
+        }
+      });
+    }
+
+    function t1Play() {
+      if (t1CurrentStep >= t1SimData.timeline.length) t1CurrentStep = 0;
+      document.getElementById('t1-btn-play').disabled = true;
+      document.getElementById('t1-btn-pause').disabled = false;
+      t1Timer = setInterval(() => {
+        if (t1CurrentStep < t1SimData.timeline.length) {
+          t1CurrentStep++;
+          t1RenderState();
+        } else {
+          t1Pause();
+        }
+      }, Math.max(250, 950 / t1Speed));
+    }
+
+    function t1Pause() {
+      if (t1Timer) {
+        clearInterval(t1Timer);
+        t1Timer = null;
+      }
+      document.getElementById('t1-btn-play').disabled = false;
+      document.getElementById('t1-btn-pause').disabled = true;
+    }
+
+    function t1Step() {
+      t1Pause();
+      if (t1CurrentStep < t1SimData.timeline.length) {
+        t1CurrentStep++;
+        t1RenderState();
+      }
+    }
+
+    function t1Finish() {
+      t1Pause();
+      t1CurrentStep = t1SimData.timeline.length;
+      t1RenderState();
+    }
+
+    function t1ResetPlayback() {
+      t1Pause();
+      t1CurrentStep = 0;
+      t1RenderState();
+    }
+
+    function t1CompareAll() {
+      const panel = document.getElementById('t1-compare-panel');
+      const wrap = document.getElementById('t1-compare-bars');
+      panel.style.display = 'block';
+      const algos = [
+        { name: 'FCFS', res: t1Simulate(t1Processes, 'FCFS', t1Quantum), color: '#0EA5E9' },
+        { name: 'SJF (非搶先)', res: t1Simulate(t1Processes, 'SJF', t1Quantum), color: '#0284C7' },
+        { name: `RR (Q=${t1Quantum})`, res: t1Simulate(t1Processes, 'RR', t1Quantum), color: '#06B6D4' }
+      ];
+      const maxWT = Math.max(1, ...algos.map(a => a.res.metrics.avgWT));
+      const minWT = Math.min(...algos.map(a => a.res.metrics.avgWT));
+      wrap.innerHTML = '';
+      algos.forEach(a => {
+        const wt = a.res.metrics.avgWT;
+        const tat = a.res.metrics.avgTAT;
+        const isBest = Math.abs(wt - minWT) < 0.0001;
+        const row = document.createElement('div');
+        row.className = 'bar-row';
+        row.innerHTML = `
+          <div style="font-weight:700;">${a.name} ${isBest ? '🏆' : ''}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${(wt / maxWT) * 100}%; background:${a.color};"></div></div>
+          <div class="mono" style="font-size:12px; text-align:right;">WT: <strong>${wt.toFixed(2)}</strong> / TAT: ${tat.toFixed(2)}</div>
+        `;
+        wrap.appendChild(row);
+      });
+    }
+
+    /* =========================================================
+       TASK 2: 程序同步模擬器 (#17e8b7)
+       ========================================================= */
+    const T2_INSTRUCTIONS = ['LOAD', 'ADD (+1)', 'STORE', 'DONE'];
+    let t2Mode = 'nolock'; // 'nolock' | 'mutex'
+    let t2InitVal = 0;
+    let t2Counter = 0;
+    let t2MutexOwner = null;
+    let t2WaitingQueue = [];
+    let t2Trace = [];
+    let t2DemoTimer = null;
+
+    let t2Threads = {
+      T1: { stage: 0, reg: null },
+      T2: { stage: 0, reg: null }
+    };
+
+    function t2SetMode(mode) {
+      t2Mode = mode;
+      const slider = document.getElementById('t2-mode-slider');
+      document.getElementById('t2-btn-nolock').classList.toggle('active', mode === 'nolock');
+      document.getElementById('t2-btn-mutex').classList.toggle('active', mode === 'mutex');
+      slider.style.transform = mode === 'mutex' ? 'translateX(100%)' : 'translateX(0)';
+      t2Reset();
+    }
+
+    function t2Reset() {
+      if (t2DemoTimer) { clearInterval(t2DemoTimer); t2DemoTimer = null; }
+      t2InitVal = parseInt(document.getElementById('t2-init-val').value, 10) || 0;
+      t2Counter = t2InitVal;
+      t2MutexOwner = null;
+      t2WaitingQueue = [];
+      t2Trace = [];
+      t2Threads = {
+        T1: { stage: 0, reg: null },
+        T2: { stage: 0, reg: null }
+      };
+      document.getElementById('t2-lost-banner').classList.remove('show');
+      t2Render();
+    }
+
+    function t2AnimateToken(fromId, toId, text) {
+      const fromEl = document.getElementById(fromId);
+      const toEl = document.getElementById(toId);
+      if (!fromEl || !toEl) return;
+      const r1 = fromEl.getBoundingClientRect();
+      const r2 = toEl.getBoundingClientRect();
+      const tok = document.createElement('div');
+      tok.className = 'value-token';
+      tok.textContent = text;
+      const x1 = r1.left + r1.width / 2 - 22;
+      const y1 = r1.top + r1.height / 2 - 14;
+      const dx = (r2.left + r2.width / 2 - 22) - x1;
+      const dy = (r2.top + r2.height / 2 - 14) - y1;
+      tok.style.left = x1 + 'px';
+      tok.style.top = y1 + 'px';
+      document.body.appendChild(tok);
+      requestAnimationFrame(() => {
+        tok.style.transform = `translate(${dx}px, ${dy}px)`;
+      });
+      setTimeout(() => {
+        tok.style.opacity = '0';
+        setTimeout(() => tok.remove(), 220);
+      }, 480);
+    }
+
+    function t2AddTrace(text) {
+      t2Trace.unshift(`[步驟 ${t2Trace.length + 1}] ${text}`);
+      const list = document.getElementById('t2-trace-list');
+      list.innerHTML = '';
+      t2Trace.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'trace-item';
+        div.textContent = item;
+        list.appendChild(div);
+      });
+      document.getElementById('t2-trace-count').textContent = `${t2Trace.length} 步`;
+    }
+
+    function t2Step(tid) {
+      const th = t2Threads[tid];
+      if (th.stage >= 3) return;
+
+      // Mutex 模式下進入 Critical Section 檢查鎖
+      if (t2Mode === 'mutex' && th.stage === 0) {
+        if (t2MutexOwner && t2MutexOwner !== tid) {
+          if (!t2WaitingQueue.includes(tid)) t2WaitingQueue.push(tid);
+          t2AddTrace(`${tid} 嘗試取得 Mutex 失敗（由 ${t2MutexOwner} 持有）→ 放入 Waiting Queue 阻塞等待`);
+          showToast(`${tid} 已被阻塞，等待 ${t2MutexOwner} 釋放 Mutex。`);
+          t2Render();
+          return;
+        }
+        t2MutexOwner = tid;
+        t2WaitingQueue = t2WaitingQueue.filter(x => x !== tid);
+        t2AddTrace(`${tid} 取得 Mutex 鎖`);
+      }
+
+      if (th.stage === 0) {
+        // LOAD
+        th.reg = t2Counter;
+        th.stage = 1;
+        t2AnimateToken('t2-counter-val', tid === 'T1' ? 't2-reg-t1' : 't2-reg-t2', th.reg);
+        t2AddTrace(`${tid} LOAD | 從 counter 讀取 ${t2Counter} 到 ${tid}.reg`);
+      } else if (th.stage === 1) {
+        // ADD
+        th.reg = th.reg + 1;
+        th.stage = 2;
+        const regEl = document.getElementById(tid === 'T1' ? 't2-reg-t1' : 't2-reg-t2');
+        regEl.classList.add('pulse');
+        setTimeout(() => regEl.classList.remove('pulse'), 320);
+        t2AddTrace(`${tid} ADD (+1) | ${tid}.reg 更新為 ${th.reg}`);
+      } else if (th.stage === 2) {
+        // STORE
+        t2AnimateToken(tid === 'T1' ? 't2-reg-t1' : 't2-reg-t2', 't2-counter-val', th.reg);
+        const prev = t2Counter;
+        t2Counter = th.reg;
+        th.stage = 3;
+        const cEl = document.getElementById('t2-counter-val');
+        cEl.classList.add('pulse');
+        setTimeout(() => cEl.classList.remove('pulse'), 320);
+        t2AddTrace(`${tid} STORE | 將 ${th.reg} 寫回 counter（${prev} → ${t2Counter}）`);
+
+        if (t2Mode === 'mutex' && t2MutexOwner === tid) {
+          t2MutexOwner = null;
+          t2AddTrace(`${tid} 釋放 Mutex 鎖`);
+          if (t2WaitingQueue.length > 0) {
+            const wake = t2WaitingQueue[0];
+            t2AddTrace(`喚醒等待中的 ${wake}，現在可取得鎖繼續執行`);
+          }
+        }
+      }
+
+      // 偵測 Lost Update
+      if (t2Threads.T1.stage === 3 && t2Threads.T2.stage === 3) {
+        const expected = t2InitVal + 2;
+        if (t2Counter < expected) {
+          document.getElementById('t2-expected-val').textContent = expected;
+          document.getElementById('t2-actual-val').textContent = t2Counter;
+          document.getElementById('t2-lost-banner').classList.add('show');
+        }
+      }
+
+      t2Render();
+    }
+
+    function t2Render() {
+      document.getElementById('t2-counter-val').textContent = t2Counter;
+      const mOwner = document.getElementById('t2-mutex-owner');
+      if (t2Mode === 'nolock') {
+        mOwner.textContent = 'Mutex: 未啟用';
+        mOwner.className = 'lock-badge';
+      } else {
+        mOwner.textContent = t2MutexOwner ? `Mutex 持有者: ${t2MutexOwner}` : 'Mutex: 空閒可取得';
+        mOwner.className = 'lock-badge' + (t2MutexOwner ? ' holding' : '');
+      }
+
+      document.getElementById('t2-waiting-queue').textContent =
+        'Waiting Queue（等待佇列）：' + (t2WaitingQueue.length ? t2WaitingQueue.join(' → ') : '空');
+
+      ['T1', 'T2'].forEach(tid => {
+        const th = t2Threads[tid];
+        document.getElementById('t2-reg-' + tid.toLowerCase()).textContent =
+          th.reg === null ? 'reg = -' : `reg = ${th.reg}`;
+        const list = document.getElementById('t2-steps-' + tid.toLowerCase());
+        list.innerHTML = '';
+        T2_INSTRUCTIONS.forEach((ins, idx) => {
+          const item = document.createElement('div');
+          item.className = 'step-item' + (th.stage === idx ? ' current' : th.stage > idx ? ' done' : '');
+          item.innerHTML = `<span>${idx + 1}. ${ins}</span><span>${th.stage > idx ? '✓' : th.stage === idx ? '←' : ''}</span>`;
+          list.appendChild(item);
+        });
+
+        const lb = document.getElementById('t2-lock-' + tid.toLowerCase());
+        if (t2Mode === 'nolock') {
+          lb.textContent = '無鎖';
+          lb.className = 'lock-badge';
+        } else if (t2MutexOwner === tid) {
+          lb.textContent = '🔒 持有 Mutex';
+          lb.className = 'lock-badge holding';
+        } else if (t2WaitingQueue.includes(tid)) {
+          lb.textContent = '⏳ 等待 Mutex';
+          lb.className = 'lock-badge waiting';
+        } else {
+          lb.textContent = '未持有鎖';
+          lb.className = 'lock-badge';
+        }
+
+        document.getElementById('t2-step-btn-' + tid.toLowerCase()).disabled = th.stage >= 3;
+      });
+    }
+
+    function t2RunDemo(type) {
+      if (t2DemoTimer) clearInterval(t2DemoTimer);
+      document.getElementById('t2-init-val').value = 0;
+      if (type === 'race') {
+        t2SetMode('nolock');
+        const seq = ['T1', 'T2', 'T1', 'T2', 'T1', 'T2'];
+        let i = 0;
+        t2DemoTimer = setInterval(() => {
+          if (i < seq.length) { t2Step(seq[i++]); }
+          else { clearInterval(t2DemoTimer); t2DemoTimer = null; }
+        }, 680);
+      } else {
+        t2SetMode('mutex');
+        const seq = ['T1', 'T2', 'T1', 'T1', 'T2', 'T2', 'T2'];
+        let i = 0;
+        t2DemoTimer = setInterval(() => {
+          if (i < seq.length) { t2Step(seq[i++]); }
+          else { clearInterval(t2DemoTimer); t2DemoTimer = null; }
+        }, 720);
+      }
+    }
+
+    /* =========================================================
+       TASK 3: 頁面置換模擬器 (墨綠色 #1B4332)
+       ========================================================= */
+    let t3Algo = 'FIFO';
+    let t3Ref = [7, 0, 1, 2, 0, 3, 0, 4, 2, 3, 0, 3, 2];
+    let t3FramesCount = 3;
+    let t3Steps = [];
+    let t3CurStep = 0; // 0 .. t3Steps.length (0 表示尚未開始)
+    let t3Timer = null;
+
+    function t3ParseRef(str) {
+      return str.split(/[\s,]+/).filter(Boolean).map(s => parseInt(s, 10)).filter(n => !Number.isNaN(n));
+    }
+
+    function t3LoadPreset(num) {
+      if (num === 1) {
+        document.getElementById('t3-ref-input').value = '7 0 1 2 0 3 0 4 2 3 0 3 2';
+        document.getElementById('t3-frames-input').value = 3;
+      } else if (num === 2) {
+        document.getElementById('t3-ref-input').value = '1 2 3 4 1 2 5 1 2 3 4 5';
+        document.getElementById('t3-frames-input').value = 4;
+      } else {
+        document.getElementById('t3-ref-input').value = '1 2 3 4 1 2 5 1 2 3 4 5';
+        document.getElementById('t3-frames-input').value = 3;
+      }
+      t3BuildSimulation();
+      showToast(`已載入範例 ${num}`);
+    }
+
+    function t3SetAlgo(algo) {
+      t3Algo = algo;
+      ['FIFO', 'LRU', 'Clock'].forEach(a => {
+        document.getElementById('t3-tab-' + a).classList.toggle('active-t3', a === algo);
+      });
+      t3BuildSimulation();
+    }
+
+    function t3SimulateAlgo(refArr, frameCount, algo) {
+      const frames = Array.from({ length: frameCount }, () => ({ page: null, loadStep: -1, lastUsed: -1, refBit: 0 }));
+      let clockPtr = 0;
+      let fifoOrder = 0;
+      let hits = 0;
+      let faults = 0;
+      const steps = [];
+
+      refArr.forEach((page, i) => {
+        const stepNo = i + 1;
+        const hitIdx = frames.findIndex(f => f.page === page);
+        let isHit = false;
+        let replacedIdx = -1;
+        let evictedPage = null;
+        let reason = '';
+
+        if (hitIdx !== -1) {
+          isHit = true;
+          hits++;
+          frames[hitIdx].lastUsed = stepNo;
+          frames[hitIdx].refBit = 1;
+          reason = `第 ${stepNo} 步存取頁面 <strong>${page}</strong> → <strong style="color:#065F46;">Page Hit</strong>！頁面已在 Frame ${hitIdx} 中${algo === 'Clock' ? '，將 Reference Bit 設為 1。' : algo === 'LRU' ? '，更新最近使用時間。' : '。'}`;
+        } else {
+          faults++;
+          const emptyIdx = frames.findIndex(f => f.page === null);
+          if (emptyIdx !== -1) {
+            replacedIdx = emptyIdx;
+            frames[emptyIdx] = { page, loadStep: stepNo, lastUsed: stepNo, refBit: 1, order: fifoOrder++ };
+            if (algo === 'Clock') clockPtr = (emptyIdx + 1) % frameCount;
+            reason = `第 ${stepNo} 步存取頁面 <strong>${page}</strong> → <strong style="color:#991B1B;">Page Fault</strong>。尚有空插槽，直接載入 Frame ${emptyIdx}。`;
+          } else {
+            if (algo === 'FIFO') {
+              let victim = 0;
+              for (let k = 1; k < frameCount; k++) {
+                if (frames[k].loadStep < frames[victim].loadStep) victim = k;
+              }
+              replacedIdx = victim;
+              evictedPage = frames[victim].page;
+              const oldLoad = frames[victim].loadStep;
+              frames[victim] = { page, loadStep: stepNo, lastUsed: stepNo, refBit: 1 };
+              reason = `第 ${stepNo} 步存取頁面 <strong>${page}</strong> → <strong style="color:#991B1B;">Page Fault</strong>。Frame 已滿，依 <strong>FIFO</strong> 規則，Frame ${victim} 的頁面 <strong>${evictedPage}</strong> 最早載入（第 ${oldLoad} 步），因此滑出置換為頁面 <strong>${page}</strong>。`;
+            } else if (algo === 'LRU') {
+              let victim = 0;
+              for (let k = 1; k < frameCount; k++) {
+                if (frames[k].lastUsed < frames[victim].lastUsed) victim = k;
+              }
+              replacedIdx = victim;
+              evictedPage = frames[victim].page;
+              const oldUse = frames[victim].lastUsed;
+              frames[victim] = { page, loadStep: stepNo, lastUsed: stepNo, refBit: 1 };
+              reason = `第 ${stepNo} 步存取頁面 <strong>${page}</strong> → <strong style="color:#991B1B;">Page Fault</strong>。Frame 已滿，依 <strong>LRU</strong> 規則，Frame ${victim} 的頁面 <strong>${evictedPage}</strong> 最久未使用（上次使用：第 ${oldUse} 步），因此置換為頁面 <strong>${page}</strong>。`;
+            } else if (algo === 'Clock') {
+              while (true) {
+                if (frames[clockPtr].refBit === 0) {
+                  replacedIdx = clockPtr;
+                  evictedPage = frames[clockPtr].page;
+                  frames[clockPtr] = { page, loadStep: stepNo, lastUsed: stepNo, refBit: 1 };
+                  clockPtr = (clockPtr + 1) % frameCount;
+                  break;
+                } else {
+                  frames[clockPtr].refBit = 0;
+                  clockPtr = (clockPtr + 1) % frameCount;
+                }
+              }
+              reason = `第 ${stepNo} 步存取頁面 <strong>${page}</strong> → <strong style="color:#991B1B;">Page Fault</strong>。依 <strong>Clock (Second-Chance)</strong> 掃描，將 Reference Bit 為 1 者清為 0 並推進指針，直到 Frame ${replacedIdx}（R=0）置換頁面 <strong>${evictedPage}</strong> → <strong>${page}</strong>。`;
+            }
+          }
+        }
+
+        steps.push({
+          stepNo,
+          page,
+          isHit,
+          hitIdx,
+          replacedIdx,
+          evictedPage,
+          reason,
+          clockPtr,
+          hits,
+          faults,
+          frames: frames.map(f => ({ ...f }))
+        });
+      });
+
+      return { steps, hits, faults };
+    }
+
+    function t3BuildSimulation() {
+      t3StopPlay();
+      const parsed = t3ParseRef(document.getElementById('t3-ref-input').value);
+      if (parsed.length === 0) {
+        showToast('請輸入至少一個有效的數字頁面序列。');
+        return;
+      }
+      t3Ref = parsed;
+      t3FramesCount = Math.min(7, Math.max(1, parseInt(document.getElementById('t3-frames-input').value, 10) || 3));
+      document.getElementById('t3-frames-input').value = t3FramesCount;
+
+      const sim = t3SimulateAlgo(t3Ref, t3FramesCount, t3Algo);
+      t3Steps = sim.steps;
+      t3CurStep = t3Steps.length > 0 ? 1 : 0;
+      document.getElementById('t3-algo-meta').textContent = `${t3Algo} 策略 · ${t3FramesCount} Frames`;
+      t3Render();
+      t3RenderCompare();
+    }
+
+    function t3Render() {
+      // 1. Reference String 軌道與滑動游標
+      const track = document.getElementById('t3-ref-track');
+      track.innerHTML = '<div class="ref-cursor" id="t3-ref-cursor">▼</div>';
+      t3Ref.forEach((p, idx) => {
+        const s = t3Steps[idx];
+        const cell = document.createElement('div');
+        cell.className = 'ref-cell' + (idx + 1 === t3CurStep ? ' active' : '');
+        cell.onclick = () => { t3StopPlay(); t3CurStep = idx + 1; t3Render(); };
+        let badge = '';
+        if (idx + 1 <= t3CurStep && s) {
+          badge = `<span class="ref-badge ${s.isHit ? 'hit' : 'fault'}">${s.isHit ? 'H' : 'F'}</span>`;
+        }
+        cell.innerHTML = `<div class="ref-num">${p}</div>${badge}`;
+        track.appendChild(cell);
+      });
+
+      const cursor = document.getElementById('t3-ref-cursor');
+      if (t3CurStep > 0) {
+        cursor.style.opacity = '1';
+        cursor.style.transform = `translateX(${(t3CurStep - 1) * 52}px)`;
+      } else {
+        cursor.style.opacity = '0';
+      }
+
+      // 2. Frame 插槽
+      const stack = document.getElementById('t3-frames-stack');
+      stack.innerHTML = '';
+      const cur = t3CurStep > 0 ? t3Steps[t3CurStep - 1] : null;
+      for (let i = 0; i < t3FramesCount; i++) {
+        const f = cur ? cur.frames[i] : { page: null, loadStep: -1, lastUsed: -1, refBit: 0 };
+        const slot = document.createElement('div');
+        let cls = 'frame-slot';
+        if (cur && cur.isHit && cur.hitIdx === i) cls += ' hit-flash';
+        if (cur && t3Algo === 'Clock' && cur.clockPtr === i) cls += ' clock-ptr';
+        slot.className = cls;
+
+        let meta = '';
+        if (f.page !== null) {
+          if (t3Algo === 'FIFO') meta = `載入步: ${f.loadStep}`;
+          else if (t3Algo === 'LRU') meta = `上次使用: ${f.lastUsed}`;
+          else meta = `R=${f.refBit}${cur && cur.clockPtr === i ? ' ◄ 指針' : ''}`;
+        }
+
+        slot.innerHTML = `
+          <div class="frame-name">Frame ${i}</div>
+          <div class="frame-val-box"><span class="frame-val">${f.page !== null ? f.page : '-'}</span></div>
+          <div class="frame-meta">${meta}</div>
+        `;
+        stack.appendChild(slot);
+      }
+
+      // 3. 原因與指標
+      document.getElementById('t3-step-label').textContent = `步驟 ${t3CurStep} / ${t3Steps.length}`;
+      if (cur) {
+        document.getElementById('t3-reason-card').innerHTML = cur.reason;
+        const total = cur.hits + cur.faults;
+        document.getElementById('t3-m-hit').textContent = cur.hits;
+        document.getElementById('t3-m-fault').textContent = cur.faults;
+        document.getElementById('t3-m-hr').textContent = ((cur.hits / total) * 100).toFixed(1) + '%';
+        document.getElementById('t3-m-fr').textContent = ((cur.faults / total) * 100).toFixed(1) + '%';
+      } else {
+        document.getElementById('t3-reason-card').textContent = '請點擊「下一步」或「自動播放」開始逐步觀察頁面置換過程。';
+        document.getElementById('t3-m-hit').textContent = '0';
+        document.getElementById('t3-m-fault').textContent = '0';
+        document.getElementById('t3-m-hr').textContent = '0%';
+        document.getElementById('t3-m-fr').textContent = '0%';
+      }
+
+      // 4. 完整矩陣表
+      const tbl = document.getElementById('t3-matrix-table');
+      let html = '<thead><tr><th>步驟</th>';
+      t3Steps.forEach((s, idx) => {
+        html += `<th class="clickable ${idx + 1 === t3CurStep ? 'cur-col' : ''}" onclick="t3JumpTo(${idx + 1})">${s.stepNo}<br><span style="font-size:15px;">${s.page}</span></th>`;
+      });
+      html += '</tr></thead><tbody>';
+      for (let f = 0; f < t3FramesCount; f++) {
+        html += `<tr><th>Frame ${f}</th>`;
+        t3Steps.forEach((s, idx) => {
+          const val = s.frames[f].page;
+          html += `<td class="mono ${idx + 1 === t3CurStep ? 'cur-col' : ''}">${val !== null ? val : '-'}</td>`;
+        });
+        html += '</tr>';
+      }
+      html += '<tr><th>結果</th>';
+      t3Steps.forEach((s, idx) => {
+        html += `<td class="${idx + 1 === t3CurStep ? 'cur-col' : ''}" style="font-weight:800; color:${s.isHit ? '#065F46' : '#991B1B'};">${s.isHit ? 'H' : 'F'}</td>`;
+      });
+      html += '</tr></tbody>';
+      tbl.innerHTML = html;
+    }
+
+    function t3RenderCompare() {
+      const wrap = document.getElementById('t3-compare-bars');
+      const algos = ['FIFO', 'LRU', 'Clock'].map(name => ({
+        name,
+        res: t3SimulateAlgo(t3Ref, t3FramesCount, name)
+      }));
+      const minFault = Math.min(...algos.map(a => a.res.faults));
+      const maxTotal = Math.max(1, t3Ref.length);
+      wrap.innerHTML = '';
+      algos.forEach((a, idx) => {
+        const colors = ['#1B4332', '#2D6A4F', '#40916C'];
+        const isBest = a.res.faults === minFault;
+        const row = document.createElement('div');
+        row.className = 'bar-row';
+        row.innerHTML = `
+          <div style="font-weight:700;">${a.name} ${isBest ? '🏆' : ''}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${(a.res.faults / maxTotal) * 100}%; background:${colors[idx]};"></div></div>
+          <div class="mono" style="font-size:12px; text-align:right;">Fault: <strong>${a.res.faults}</strong> / Hit: ${a.res.hits}</div>
+        `;
+        wrap.appendChild(row);
+      });
+    }
+
+    function t3JumpTo(step) { t3StopPlay(); t3CurStep = step; t3Render(); }
+    function t3Prev() { t3StopPlay(); if (t3CurStep > 0) { t3CurStep--; t3Render(); } }
+    function t3Next() { t3StopPlay(); if (t3CurStep < t3Steps.length) { t3CurStep++; t3Render(); } }
+    function t3JumpEnd() { t3StopPlay(); t3CurStep = t3Steps.length; t3Render(); }
+    function t3ResetStep() { t3StopPlay(); t3CurStep = 0; t3Render(); }
+
+    function t3TogglePlay() {
+      if (t3Timer) { t3StopPlay(); return; }
+      if (t3CurStep >= t3Steps.length) t3CurStep = 0;
+      const spd = parseFloat(document.getElementById('t3-speed').value) || 1;
+      document.getElementById('t3-btn-play').textContent = '⏸ 暫停播放';
+      t3Timer = setInterval(() => {
+        if (t3CurStep < t3Steps.length) { t3CurStep++; t3Render(); }
+        else { t3StopPlay(); }
+      }, Math.max(250, 900 / spd));
+    }
+
+    function t3StopPlay() {
+      if (t3Timer) { clearInterval(t3Timer); t3Timer = null; }
+      document.getElementById('t3-btn-play').textContent = '▶ 自動播放';
+    }
+
+    /* =========================================================
+       初始化
+       ========================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      t1RenderInputTable();
+      t1Recompute(true);
+      t2Reset();
+      t3BuildSimulation();
+    });
+  </script>
+</body>
+</html>
